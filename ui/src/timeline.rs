@@ -2,10 +2,20 @@ use crate::{format::format_time, icons};
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use fork_all_core::model::Recording;
 
+const FILTER_TOOLTIP: &str = concat!(
+    "Filter process rows by executable name, PID, or captured arguments. ",
+    "Clear to show all matching tasks.",
+);
+const FOLLOW_TOOLTIP: &str = concat!(
+    "Keep the whole recording in view as events arrive. ",
+    "Panning or zooming turns this off.",
+);
+
 pub struct Timeline {
     pub follow: bool,
     filter: String,
     show_threads: bool,
+    show_children: bool,
     start_ns: f64,
     span_ns: f64,
 }
@@ -16,6 +26,7 @@ impl Default for Timeline {
             follow: true,
             filter: String::new(),
             show_threads: false,
+            show_children: false,
             start_ns: 0.,
             span_ns: 7e9,
         }
@@ -114,7 +125,7 @@ impl Timeline {
                 self.zoom(0.5, 0.5);
             }
             ui.checkbox(&mut self.follow, "Follow live")
-                .on_hover_text("Keep the whole recording in view as events arrive. Panning or zooming turns this off.");
+                .on_hover_text(FOLLOW_TOOLTIP);
             ui.separator();
             ui.label("Filter");
             ui.add(
@@ -125,16 +136,41 @@ impl Timeline {
                     .margin(egui::Margin::symmetric(4, 6))
                     .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
             )
-            .on_hover_text("Filter process rows by executable name, PID, or captured arguments. Clear to show all matching tasks.");
+            .on_hover_text(FILTER_TOOLTIP);
+
+            if !self.filter.is_empty()
+                && icons::button(ui, true, icons::CLEAR, "Clear filter", "Clear the filter")
+                    .clicked()
+            {
+                self.filter.clear();
+            }
+
+            let pid_filter = self.filter.trim().parse::<u32>().ok();
+
+            if pid_filter.is_none() {
+                self.show_children = false;
+            }
+            ui.add_enabled(
+                pid_filter.is_some(),
+                egui::Checkbox::new(&mut self.show_children, "Children"),
+            )
+            .on_hover_text("Include captured children of the filtered PID.")
+            .on_disabled_hover_text("Enter a numeric PID to enable this option.");
             ui.checkbox(&mut self.show_threads, "Threads")
                 .on_hover_text("Include captured threads alongside processes in the timeline.");
         });
         self.ruler(ui);
         let query = self.filter.to_lowercase();
+        let pid_filter = self.filter.trim().parse::<u32>().ok();
         let mut ids: Vec<u64> = recording
             .processes
             .values()
             .filter(|p| {
+                if let Some(pid) = pid_filter {
+                    return (self.show_threads || !p.is_thread)
+                        && (p.pid == pid
+                            || (self.show_children && Self::is_descendant(p, pid, recording)));
+                }
                 (self.show_threads || !p.is_thread)
                     && (query.is_empty()
                         || p.name().to_lowercase().contains(&query)
@@ -267,6 +303,28 @@ impl Timeline {
         if ids.is_empty() {
             ui.label("No matching processes. Start a recording or change the filter.");
         }
+    }
+
+    fn is_descendant(
+        process: &fork_all_core::model::Process,
+        pid: u32,
+        recording: &Recording,
+    ) -> bool {
+        let mut parent = process.parent;
+
+        while let Some(id) = parent {
+            let Some(p) = recording.processes.get(&id) else {
+                return false;
+            };
+
+            if p.pid == pid {
+                return true;
+            }
+
+            parent = p.parent;
+        }
+
+        false
     }
 }
 

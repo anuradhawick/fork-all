@@ -9,6 +9,7 @@ pub const ZOOM_OUT: char = '\u{e900}';
 pub const ZOOM_IN: char = '\u{e8ff}';
 pub const SAVE: char = '\u{e161}';
 pub const OPEN: char = '\u{e2c8}'; // folder_open
+pub const CLEAR: char = '\u{e5cd}'; // close
 
 pub fn install(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
