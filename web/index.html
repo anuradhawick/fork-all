@@ -91,8 +91,13 @@
       .brand { font-size: .9375rem; }
       nav { gap: .75rem; font-size: .75rem; padding-top: .5rem; }
       nav .nav-features { display: none; }
-      .hero { grid-template-columns: 1fr; padding: 3rem 0 2rem; }
-      .hero-art { grid-row: 1; padding: 0; width: 135px; justify-self: end; margin-bottom: -1.5rem; }
+      .hero { grid-template-columns: minmax(0, 1fr) clamp(68px, 22vw, 105px); grid-template-areas: "eyebrow art" "title art" "intro intro" "actions actions"; gap: .75rem 1rem; padding: 3rem 0 2rem; }
+      .hero > div { display: contents; }
+      .hero .eyebrow { grid-area: eyebrow; margin: 0; font-size: .75rem; }
+      .hero h1 { grid-area: title; font-size: clamp(2.25rem, 9.5vw, 3rem); margin: 0; }
+      .hero .intro { grid-area: intro; margin: .5rem 0 0; }
+      .hero .actions { grid-area: actions; margin: .5rem 0 0; gap: 1rem; }
+      .hero-art { grid-area: art; align-self: center; padding: 0; width: 100%; }
       .hero-art figcaption { display: none; }
       .hero .eyebrow { max-width: 200px; }
       .features { grid-template-columns: 1fr; gap: 1.5rem; }
