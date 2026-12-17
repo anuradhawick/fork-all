@@ -10,6 +10,17 @@ const FOLLOW_TOOLTIP: &str = concat!(
     "Keep the whole recording in view as events arrive. ",
     "Panning or zooming turns this off.",
 );
+const FIT_TOOLTIP: &str = "Fit the entire recording into the timeline.";
+const ZOOM_OUT_TOOLTIP: &str = "Zoom out to show more time. Also available with Ctrl + scroll.";
+const ZOOM_IN_TOOLTIP: &str = "Zoom in to see more detail. Also available with Ctrl + scroll.";
+const CLEAR_TOOLTIP: &str = "Clear the filter.";
+const CHILDREN_TOOLTIP: &str = "Include captured children of the filtered PID.";
+const CHILDREN_DISABLED_TOOLTIP: &str = "Enter a numeric PID to enable this option.";
+const THREADS_TOOLTIP: &str = "Include captured threads alongside processes in the timeline.";
+const ROW_TOOLTIP: &str = concat!(
+    "Click to inspect · drag or Shift + scroll to pan\n",
+    "Ctrl + scroll to zoom",
+);
 
 pub struct Timeline {
     pub follow: bool,
@@ -91,37 +102,13 @@ impl Timeline {
 
     pub fn show(&mut self, ui: &mut egui::Ui, recording: &Recording, selected: &mut Option<u64>) {
         ui.horizontal(|ui| {
-            if icons::button(
-                ui,
-                true,
-                icons::FIT,
-                "Fit timeline",
-                "Fit the entire recording into the timeline.",
-            )
-            .clicked()
-            {
+            if icons::button(ui, true, icons::FIT, "Fit timeline", FIT_TOOLTIP).clicked() {
                 self.fit(recording.duration_ns);
             }
-            if icons::button(
-                ui,
-                true,
-                icons::ZOOM_OUT,
-                "Zoom out",
-                "Zoom out to show more time. Also available with Ctrl + scroll.",
-            )
-            .clicked()
-            {
+            if icons::button(ui, true, icons::ZOOM_OUT, "Zoom out", ZOOM_OUT_TOOLTIP).clicked() {
                 self.zoom(2., 0.5);
             }
-            if icons::button(
-                ui,
-                true,
-                icons::ZOOM_IN,
-                "Zoom in",
-                "Zoom in to see more detail. Also available with Ctrl + scroll.",
-            )
-            .clicked()
-            {
+            if icons::button(ui, true, icons::ZOOM_IN, "Zoom in", ZOOM_IN_TOOLTIP).clicked() {
                 self.zoom(0.5, 0.5);
             }
             ui.checkbox(&mut self.follow, "Follow live")
@@ -139,8 +126,7 @@ impl Timeline {
             .on_hover_text(FILTER_TOOLTIP);
 
             if !self.filter.is_empty()
-                && icons::button(ui, true, icons::CLEAR, "Clear filter", "Clear the filter")
-                    .clicked()
+                && icons::button(ui, true, icons::CLEAR, "Clear filter", CLEAR_TOOLTIP).clicked()
             {
                 self.filter.clear();
             }
@@ -154,10 +140,10 @@ impl Timeline {
                 pid_filter.is_some(),
                 egui::Checkbox::new(&mut self.show_children, "Children"),
             )
-            .on_hover_text("Include captured children of the filtered PID.")
-            .on_disabled_hover_text("Enter a numeric PID to enable this option.");
+            .on_hover_text(CHILDREN_TOOLTIP)
+            .on_disabled_hover_text(CHILDREN_DISABLED_TOOLTIP);
             ui.checkbox(&mut self.show_threads, "Threads")
-                .on_hover_text("Include captured threads alongside processes in the timeline.");
+                .on_hover_text(THREADS_TOOLTIP);
         });
         self.ruler(ui);
         let query = self.filter.to_lowercase();
@@ -292,7 +278,7 @@ impl Timeline {
                         selection = Some(p.id);
                     }
                     response.context_menu(|ui| {
-                    if ui.button(format!("Filter by PID: {}", p.pid)).clicked() {
+                        if ui.button(format!("Filter by PID: {}", p.pid)).clicked() {
                             filter_pid = Some(p.pid);
                             ui.close();
                         }
@@ -303,10 +289,11 @@ impl Timeline {
                     }
                     if response.hovered() {
                         response.on_hover_text(format!(
-                            "{} · PID {}\n{}\nClick to inspect · drag or Shift + scroll to pan\nCtrl + scroll to zoom",
+                            "{} · PID {}\n{}\n{}",
                             p.name(),
                             p.pid,
-                            format_time(p.duration(end) as f64)
+                            format_time(p.duration(end) as f64),
+                            ROW_TOOLTIP,
                         ));
                     }
                 }
