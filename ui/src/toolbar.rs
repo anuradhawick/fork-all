@@ -275,10 +275,11 @@ fn show_status(ui: &mut egui::Ui, controls: &mut Controls, recording: &Recording
 fn theme_button(ui: &mut egui::Ui, theme: &mut egui::ThemePreference) {
     use egui::ThemePreference::{Dark, Light, System};
 
+    // TODO: figure out a better way to handle system theme not coming
     let (icon, next, tooltip) = match *theme {
-        System => (icons::THEME_SYSTEM, Light, "System · switch to Light"),
+        System => (icons::THEME_SYSTEM, Dark, "System · switch to Light"),
         Light => (icons::THEME_LIGHT, Dark, "Light · switch to Dark"),
-        Dark => (icons::THEME_DARK, System, "Dark · switch to System"),
+        Dark => (icons::THEME_DARK, Light, "Dark · switch to System"),
     };
 
     if icons::button(ui, true, icon, "Toggle theme", tooltip).clicked() {

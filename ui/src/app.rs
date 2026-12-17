@@ -27,6 +27,7 @@ pub struct App {
     status: String,
     output: String,
     show_files: bool,
+    // TODO: figure out a better way to handle system theme not coming
     theme: egui::ThemePreference,
 }
 
@@ -42,7 +43,7 @@ impl App {
             status: "Synthetic demo · record a command to begin".into(),
             output: String::new(),
             show_files: false,
-            theme: egui::ThemePreference::System,
+            theme: egui::ThemePreference::Dark,
         }
     }
 
