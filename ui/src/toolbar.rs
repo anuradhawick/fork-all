@@ -1,5 +1,5 @@
-use crate::{format::format_time, icons};
-use eframe::egui;
+use crate::{desktop, format::format_time, icons};
+use eframe::egui::{self, Id};
 use fork_all_core::model::Recording;
 use std::path::PathBuf;
 
@@ -86,8 +86,9 @@ pub fn show(
     recording: &Recording,
     capturing: bool,
     status: &str,
+    theme: &mut egui::ThemePreference,
 ) -> Option<Action> {
-    show_header(ui, status);
+    show_header(ui, status, theme);
     ui.add_space(6.);
 
     let before_action = show_run_before(ui, controls, capturing);
@@ -99,14 +100,32 @@ pub fn show(
     before_action.or(command_action).or(paths_action)
 }
 
-fn show_header(ui: &mut egui::Ui, status: &str) {
-    ui.horizontal(|ui| {
-        ui.heading("Fork All");
-        ui.weak("BUILD PROFILER");
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(status).on_hover_text(STATUS_TOOLTIP);
-        });
-    });
+fn show_header(ui: &mut egui::Ui, status: &str, theme: &mut egui::ThemePreference) {
+    let logo = logo(ui.ctx());
+    let size = ui.text_style_height(&egui::TextStyle::Heading) * 3.0;
+
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), size),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            let response = ui.add(
+                egui::Image::new((logo.id(), egui::vec2(size, size))).sense(egui::Sense::click()),
+            );
+            ui.heading("Fork All");
+            ui.weak("BUILD PROFILER");
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                theme_button(ui, theme);
+                ui.label(status).on_hover_text(STATUS_TOOLTIP);
+            });
+
+            if response.clicked() {
+                ui.ctx()
+                    .open_url(egui::OpenUrl::new_tab("https://anuradhawick.com/fork-all"));
+            }
+            response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        },
+    );
 }
 
 fn show_run_before(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Option<Action> {
@@ -197,7 +216,7 @@ fn show_paths(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Op
     let mut action = None;
     field_row(ui, |ui| {
         field_label(ui, "Directory");
-        ui.add_enabled(!capturing, field_edit(&mut controls.cwd, 300.))
+        ui.add_enabled(!capturing, field_edit(&mut controls.cwd, 400.))
             .on_hover_text(DIRECTORY_TOOLTIP)
             .on_disabled_hover_text(DIRECTORY_DISABLED_TOOLTIP);
         if icons::button(
@@ -251,6 +270,44 @@ fn show_status(ui: &mut egui::Ui, controls: &mut Controls, recording: &Recording
         ui.checkbox(&mut controls.show_output, "Output / diagnostics")
             .on_hover_text(OUTPUT_TOOLTIP);
     });
+}
+
+fn theme_button(ui: &mut egui::Ui, theme: &mut egui::ThemePreference) {
+    use egui::ThemePreference::{Dark, Light, System};
+
+    let (icon, next, tooltip) = match *theme {
+        System => (icons::THEME_SYSTEM, Light, "System · switch to Light"),
+        Light => (icons::THEME_LIGHT, Dark, "Light · switch to Dark"),
+        Dark => (icons::THEME_DARK, System, "Dark · switch to System"),
+    };
+
+    if icons::button(ui, true, icon, "Toggle theme", tooltip).clicked() {
+        *theme = next;
+        ui.ctx().set_theme(next);
+    }
+}
+
+fn logo(ctx: &egui::Context) -> egui::TextureHandle {
+    let id = Id::unique("fork_all_toolbar_logo");
+
+    let cached = ctx.data_mut(|data| data.get_temp::<egui::TextureHandle>(id));
+
+    if let Some(texture) = cached {
+        return texture;
+    }
+
+    let icon = eframe::icon_data::from_png_bytes(desktop::ICON_PNG).expect("valid icon");
+
+    let image = egui::ColorImage::from_rgba_unmultiplied(
+        [icon.width as usize, icon.height as usize],
+        &icon.rgba,
+    );
+
+    let texture = ctx.load_texture("fork-all-logo", image, Default::default());
+
+    ctx.data_mut(|data| data.insert_temp(id, texture.clone()));
+
+    texture
 }
 
 fn field_row(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) {

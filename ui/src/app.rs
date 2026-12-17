@@ -27,6 +27,7 @@ pub struct App {
     status: String,
     output: String,
     show_files: bool,
+    theme: egui::ThemePreference,
 }
 
 impl App {
@@ -41,6 +42,7 @@ impl App {
             status: "Synthetic demo · record a command to begin".into(),
             output: String::new(),
             show_files: false,
+            theme: egui::ThemePreference::System,
         }
     }
 
@@ -329,6 +331,7 @@ impl App {
                     &self.recording,
                     self.capture.is_some() || self.preparation.is_some(),
                     &self.status,
+                    &mut self.theme,
                 )
             })
             .inner;
