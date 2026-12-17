@@ -189,6 +189,7 @@ impl Timeline {
         let span = self.span_ns;
         let end = recording.duration_ns;
         let label = 155.;
+        let mut filter_pid: Option<u32> = None;
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show_rows(ui, 26., ids.len(), |ui, range| {
@@ -264,6 +265,12 @@ impl Timeline {
                     if response.clicked() {
                         selection = Some(p.id);
                     }
+                    response.context_menu(|ui| {
+                    if ui.button(format!("Filter by PID: {}", p.pid)).clicked() {
+                            filter_pid = Some(p.pid);
+                            ui.close();
+                        }
+                    });
                     if response.dragged() {
                         pan -= ui.input(|i| i.pointer.delta().x) as f64 / tr.width().max(1.) as f64
                             * span;
@@ -292,6 +299,9 @@ impl Timeline {
                     }
                 }
             });
+        if let Some(pid) = filter_pid {
+            self.filter = pid.to_string();
+        }
         *selected = selection;
         if pan != 0. {
             self.start_ns = (self.start_ns + pan).max(0.);
