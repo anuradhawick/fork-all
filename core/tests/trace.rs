@@ -73,11 +73,18 @@ fn pid_reuse_and_thread() {
 fn persistence() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("test.fall");
-    let r = Recording::demo();
+    let mut r = Recording::demo();
+    r.before_commands = vec!["make clean".into(), "echo ready".into()];
     r.save(&path).unwrap();
     let loaded = Recording::load(&path).unwrap();
     assert_eq!(loaded.processes.len(), r.processes.len());
     assert_eq!(loaded.duration_ns, r.duration_ns);
+    assert_eq!(loaded.before_commands, r.before_commands);
+
+    let mut old = serde_json::to_value(&r).unwrap();
+    old.as_object_mut().unwrap().remove("before_commands");
+    std::fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
+    assert!(Recording::load(&path).unwrap().before_commands.is_empty());
 }
 
 #[test]

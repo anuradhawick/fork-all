@@ -26,6 +26,10 @@ const BACKEND_TOOLTIP: &str =
     "Collector used for this recording. Synthetic means demonstration data.";
 const OUTPUT_TOOLTIP: &str =
     "Show captured command output, tracing warnings, and collector errors.";
+const BEFORE_TOOLTIP: &str =
+    "Run this command in the working directory before profiling. Commands run in order.";
+const ADD_BEFORE_TOOLTIP: &str = "Add the command to the run-before list.";
+const REMOVE_BEFORE_TOOLTIP: &str = "Remove this run-before command.";
 
 const COMMAND_TOOLTIP: &str = concat!(
     "Command to profile. Arguments use shell-style quoting; ",
@@ -42,6 +46,8 @@ const RECORDING_TOOLTIP: &str = concat!(
 
 pub struct Controls {
     pub command: String,
+    pub before_input: String,
+    pub before_commands: Vec<String>,
     pub cwd: String,
     pub file_path: String,
     pub show_output: bool,
@@ -51,6 +57,8 @@ impl Default for Controls {
     fn default() -> Self {
         Self {
             command: "cargo build --release".into(),
+            before_input: String::new(),
+            before_commands: Vec::new(),
             cwd: std::env::current_dir()
                 .unwrap_or_else(|_| PathBuf::from("."))
                 .display()
@@ -62,6 +70,8 @@ impl Default for Controls {
 }
 
 pub enum Action {
+    AddBefore,
+    RemoveBefore(usize),
     Record,
     Stop,
     Demo,
@@ -90,7 +100,66 @@ pub fn show(
         egui::vec2(ui.available_width(), icons::BUTTON_HEIGHT),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
-            ui.label("Command");
+            field_label(ui, "Run before");
+            let input = ui.add_enabled(
+                !capturing,
+                egui::TextEdit::singleline(&mut controls.before_input)
+                    .desired_width(400.)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .margin(egui::Margin::symmetric(4, 6))
+                    .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
+            );
+            if input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !capturing {
+                action = Some(Action::AddBefore);
+            }
+            input.on_hover_text(BEFORE_TOOLTIP);
+            if icons::button(
+                ui,
+                !capturing && !controls.before_input.trim().is_empty(),
+                icons::ADD,
+                "Add run-before command",
+                ADD_BEFORE_TOOLTIP,
+            )
+            .clicked()
+            {
+                action = Some(Action::AddBefore);
+            }
+        },
+    );
+    for (index, command) in controls.before_commands.iter().enumerate() {
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), icons::BUTTON_HEIGHT),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                field_label(ui, if index == 0 { "Run order" } else { "" });
+                let mut text = command.as_str();
+                ui.add(
+                    egui::TextEdit::singleline(&mut text)
+                        .desired_width(400.)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .margin(egui::Margin::symmetric(4, 6))
+                        .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
+                )
+                .on_hover_text(command);
+                if icons::button(
+                    ui,
+                    !capturing,
+                    icons::CLEAR,
+                    "Remove run-before command",
+                    REMOVE_BEFORE_TOOLTIP,
+                )
+                .clicked()
+                {
+                    action = Some(Action::RemoveBefore(index));
+                }
+            },
+        );
+    }
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), icons::BUTTON_HEIGHT),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            field_label(ui, "Command");
             ui.add_enabled(
                 !capturing,
                 egui::TextEdit::singleline(&mut controls.command)
@@ -137,7 +206,7 @@ pub fn show(
         egui::vec2(ui.available_width(), icons::BUTTON_HEIGHT),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
-            ui.label("Directory");
+            field_label(ui, "Directory");
             ui.add_enabled(
                 !capturing,
                 egui::TextEdit::singleline(&mut controls.cwd)
@@ -205,4 +274,15 @@ pub fn show(
             .on_hover_text(OUTPUT_TOOLTIP);
     });
     action
+}
+
+fn field_label(ui: &mut egui::Ui, label: &str) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(85., icons::BUTTON_HEIGHT),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_width(85.);
+            ui.label(label);
+        },
+    );
 }

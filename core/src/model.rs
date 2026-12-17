@@ -54,6 +54,8 @@ pub struct Recording {
     pub backend: String,
     pub command: String,
     pub initial_cwd: String,
+    #[serde(default)]
+    pub before_commands: Vec<String>,
     pub processes: BTreeMap<u64, Process>,
     pub duration_ns: u64,
     pub complete: bool,
@@ -108,6 +110,7 @@ impl Recording {
             backend,
             command,
             initial_cwd: cwd,
+            before_commands: Vec::new(),
             processes: BTreeMap::new(),
             duration_ns: 0,
             complete: false,

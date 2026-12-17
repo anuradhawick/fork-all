@@ -62,10 +62,13 @@ The command field splits shell-style arguments; it does not execute a shell. For
 fall record -- sh -c 'make clean && make -j8'
 ```
 
+In the GUI, add commands under **Run before** to execute them in order in the selected directory before recording. A nonzero exit or launch failure skips the profiled command. These commands use the same argument parsing as the Command field. Saved recordings retain the run-before commands used for that capture and restore them when opened.
+
 | Control | Action |
 | --- | --- |
 | Click a process row | Inspect its metadata and file operations |
 | Drag horizontally | Pan the timeline |
+| Shift + scroll | Pan the timeline horizontally |
 | Ctrl + scroll | Zoom around the cursor |
 | Fit | Show the whole recording |
 | Follow live | Keep the view fitted while recording |
@@ -79,14 +82,14 @@ File pickers use the desktop's XDG portal service. If unavailable, install `xdg-
 The Cargo workspace separates the capture engine from the interface:
 
 ```text
-core/   fork-all-core: capture backends, strace parser, events, recordings
+core/   fork-all-core: capture backends, command preparation, parser, recordings
 ui/     fork-all: egui interface, desktop integration, fall CLI
 web/    static GitHub Pages landing page; no build step
 ```
 
 The data flows from `StraceBackend` through `Parser` into normalized `Event`s. `Recording` reconstructs tasks and execution history; the UI consumes the same model as headless capture. Process IDs are scoped to a recording so PID reuse does not merge unrelated tasks, and executable changes are stored separately from process lifetimes.
 
-Inside `ui/src/`, `cli.rs` defines the commands with clap derives. `app.rs` owns the recording, capture lifecycle, shared selection, and file actions. `toolbar.rs` renders controls and returns actions; `timeline.rs` owns navigation and filtering; `inspector.rs` renders the selected process. `desktop.rs` handles launcher registration. `main.rs` just starts the CLI.
+Inside `ui/src/`, `cli.rs` defines the commands with clap derives. `app.rs` owns the recording, capture lifecycle, shared selection, and file actions. `toolbar.rs` renders controls and returns actions; `timeline.rs` owns navigation and filtering; `inspector.rs` renders the selected process. `desktop.rs` handles launcher registration. `main.rs` just starts the CLI. The core's `preparation` module executes the ordered run-before commands and handles cancellation.
 
 ```sh
 cargo run                         # Launch the development GUI

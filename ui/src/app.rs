@@ -7,6 +7,7 @@ use eframe::egui;
 use fork_all_core::{
     capture::{Capture, CaptureBackend, Message, StraceBackend},
     model::Recording,
+    preparation::{self, Preparation},
 };
 use std::{
     path::{Path, PathBuf},
@@ -19,6 +20,7 @@ const OUTPUT_TOOLTIP: &str =
 pub struct App {
     recording: Recording,
     capture: Option<Capture>,
+    preparation: Option<(Preparation, Vec<String>)>,
     controls: Controls,
     timeline: Timeline,
     selected: Option<u64>,
@@ -32,6 +34,7 @@ impl App {
         Self {
             recording: Recording::demo(),
             capture: None,
+            preparation: None,
             controls: Controls::default(),
             timeline: Timeline::default(),
             selected: Some(2),
@@ -48,11 +51,30 @@ impl App {
 
     fn handle_action(&mut self, action: Action) {
         match action {
+            Action::AddBefore => {
+                let command = self.controls.before_input.trim();
+                match shell_words::split(command) {
+                    Ok(args) if args.first().is_some_and(|program| !program.is_empty()) => {
+                        self.controls.before_commands.push(command.to_owned());
+                        self.controls.before_input.clear();
+                        self.status = "Run-before command added".into();
+                    }
+                    Ok(_) => self.status = "Enter a run-before command.".into(),
+                    Err(err) => self.status = format!("Invalid run-before command: {err}"),
+                }
+            }
+            Action::RemoveBefore(index) => {
+                self.controls.before_commands.remove(index);
+            }
             Action::Record => match shell_words::split(&self.controls.command) {
                 Ok(args) => self.start(args),
                 Err(err) => self.status = err.to_string(),
             },
             Action::Stop => {
+                if let Some((preparation, _)) = &self.preparation {
+                    preparation.stop();
+                    self.status = "Stopping run-before command…".into();
+                }
                 if let Some(capture) = &self.capture {
                     capture.stop();
                     self.status = "Stopping…".into();
@@ -123,6 +145,10 @@ impl App {
     pub fn open_recording(&mut self, path: &Path) {
         match Recording::load(path) {
             Ok(r) => {
+                self.controls.command = r.command.clone();
+                self.controls.cwd = r.initial_cwd.clone();
+                self.controls.before_commands = r.before_commands.clone();
+                self.controls.before_input.clear();
                 self.recording = r;
                 self.controls.file_path = path.display().to_string();
                 self.selected = None;
@@ -136,7 +162,7 @@ impl App {
     }
 
     fn start(&mut self, args: Vec<String>) {
-        if self.capture.is_some() {
+        if self.capture.is_some() || self.preparation.is_some() {
             return;
         }
         if args.is_empty() {
@@ -147,20 +173,78 @@ impl App {
             self.status = "Working directory does not exist.".into();
             return;
         }
+        let commands = self
+            .controls
+            .before_commands
+            .iter()
+            .map(|command| shell_words::split(command))
+            .collect::<Result<Vec<_>, _>>();
+        let commands = match commands {
+            Ok(commands) => commands,
+            Err(err) => {
+                self.status = format!("Invalid run-before command: {err}");
+                return;
+            }
+        };
+        self.output.clear();
+        if !commands.is_empty() {
+            let preparation = Preparation::start(commands, PathBuf::from(&self.controls.cwd));
+            self.preparation = Some((preparation, args));
+            self.status = "Running before commands…".into();
+            return;
+        }
+        self.start_capture(args);
+    }
+
+    fn start_capture(&mut self, args: Vec<String>) {
         self.recording = Recording::new(
             self.controls.command.clone(),
             self.controls.cwd.clone(),
             "strace".into(),
         );
+        self.recording.before_commands = self.controls.before_commands.clone();
         self.capture = Some(StraceBackend.start(args, PathBuf::from(&self.controls.cwd)));
         self.selected = None;
-        self.output.clear();
         self.timeline.follow = true;
         self.timeline.fit(self.recording.duration_ns);
         self.status = "Recording…".into();
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
+        let mut prepared = None;
+        if let Some((preparation, _)) = &self.preparation {
+            loop {
+                match preparation.messages.try_recv() {
+                    Ok(preparation::Message::Output(line)) => {
+                        Self::append_output(&mut self.output, &line);
+                    }
+                    Ok(preparation::Message::Finished(result)) => {
+                        prepared = Some(if preparation.cancelled() {
+                            Err("Run before cancelled".into())
+                        } else {
+                            result
+                        });
+                        break;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        prepared = Some(Err("Run-before worker disconnected".into()));
+                        break;
+                    }
+                }
+            }
+            ctx.request_repaint_after(Duration::from_millis(33));
+        }
+        if let Some(result) = prepared {
+            let (_, args) = self.preparation.take().unwrap();
+            match result {
+                Ok(()) => self.start_capture(args),
+                Err(err) => {
+                    self.status = err.clone();
+                    Self::append_output(&mut self.output, &format!("{err}\n"));
+                }
+            }
+        }
         let mut finished = false;
         if let Some(capture) = &self.capture {
             for _ in 0..64 {
@@ -171,14 +255,7 @@ impl App {
                         }
                     }
                     Ok(Message::Output(line)) => {
-                        self.output.push_str(&line);
-                        if self.output.len() > 100_000 {
-                            let mut i = self.output.len() - 90_000;
-                            while !self.output.is_char_boundary(i) {
-                                i += 1;
-                            }
-                            self.output.drain(..i);
-                        }
+                        Self::append_output(&mut self.output, &line);
                     }
                     Ok(Message::Finished {
                         success,
@@ -212,6 +289,17 @@ impl App {
             self.capture = None;
         }
     }
+
+    fn append_output(output: &mut String, line: &str) {
+        output.push_str(line);
+        if output.len() > 100_000 {
+            let mut i = output.len() - 90_000;
+            while !output.is_char_boundary(i) {
+                i += 1;
+            }
+            output.drain(..i);
+        }
+    }
 }
 
 impl eframe::App for App {
@@ -227,7 +315,7 @@ impl eframe::App for App {
                     ui,
                     &mut self.controls,
                     &self.recording,
-                    self.capture.is_some(),
+                    self.capture.is_some() || self.preparation.is_some(),
                     &self.status,
                 )
             })
