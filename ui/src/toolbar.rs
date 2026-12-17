@@ -3,6 +3,19 @@ use eframe::egui;
 use fork_all_core::model::Recording;
 use std::path::PathBuf;
 
+const COMMAND_TOOLTIP: &str = concat!(
+    "Command to profile. Arguments use shell-style quoting; ",
+    "use sh -c for pipelines or redirection.",
+);
+const STOP_TOOLTIP: &str = concat!(
+    "Stop recording and terminate the original process group. ",
+    "Detached descendants may survive.",
+);
+const RECORDING_TOOLTIP: &str = concat!(
+    "Recording path used to initialize the Save and Open file pickers. ",
+    "Recordings use the .fall extension.",
+);
+
 pub struct Controls {
     pub command: String,
     pub cwd: String,
@@ -28,6 +41,7 @@ pub enum Action {
     Record,
     Stop,
     Demo,
+    PickDirectory,
     Save,
     Open,
 }
@@ -49,93 +63,112 @@ pub fn show(
         });
     });
     ui.add_space(6.);
-    ui.horizontal(|ui| {
-        ui.label("Command");
-        ui.add_enabled(
-            !capturing,
-            egui::TextEdit::singleline(&mut controls.command)
-                .desired_width(400.)
-                .align(egui::Align2::LEFT_CENTER)
-                .margin(egui::Margin::symmetric(4, 6))
-                .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
-        )
-        .on_hover_text("Command to profile. Arguments use shell-style quoting; use sh -c for pipelines or redirection.")
-        .on_disabled_hover_text("Stop the current recording before changing the command.");
-        if ui
-            .add_enabled(
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), icons::BUTTON_HEIGHT),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.label("Command");
+            ui.add_enabled(
                 !capturing,
-                egui::Button::new((icons::text(icons::RECORD), "Record")),
+                egui::TextEdit::singleline(&mut controls.command)
+                    .desired_width(400.)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .margin(egui::Margin::symmetric(4, 6))
+                    .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
             )
-            .on_hover_text("Start recording this command and its descendant processes.")
-            .on_disabled_hover_text("A recording is already running.")
-            .clicked()
-        {
-            action = Some(Action::Record);
-        }
-        if ui
-            .add_enabled(
-                capturing,
-                egui::Button::new((icons::text(icons::STOP), "Stop")),
+            .on_hover_text(COMMAND_TOOLTIP)
+            .on_disabled_hover_text("Stop the current recording before changing the command.");
+            if ui
+                .add_enabled(
+                    !capturing,
+                    egui::Button::new((icons::text(icons::RECORD), "Record")),
+                )
+                .on_hover_text("Start recording this command and its descendant processes.")
+                .on_disabled_hover_text("A recording is already running.")
+                .clicked()
+            {
+                action = Some(Action::Record);
+            }
+            if ui
+                .add_enabled(
+                    capturing,
+                    egui::Button::new((icons::text(icons::STOP), "Stop")),
+                )
+                .on_hover_text(STOP_TOOLTIP)
+                .on_disabled_hover_text("No recording is running.")
+                .clicked()
+            {
+                action = Some(Action::Stop);
+            }
+            if ui
+                .add_enabled(!capturing, egui::Button::new("Demo"))
+                .on_hover_text("Load the bundled synthetic recording to explore the timeline.")
+                .on_disabled_hover_text("Stop the current recording before loading the demo.")
+                .clicked()
+            {
+                action = Some(Action::Demo);
+            }
+        },
+    );
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), icons::BUTTON_HEIGHT),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.label("Directory");
+            ui.add_enabled(
+                !capturing,
+                egui::TextEdit::singleline(&mut controls.cwd)
+                    .desired_width(300.)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .margin(egui::Margin::symmetric(4, 6))
+                    .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
             )
-            .on_hover_text("Stop recording and terminate the original process group. Detached descendants may survive.")
-            .on_disabled_hover_text("No recording is running.")
+            .on_hover_text("Working directory for the command being recorded.")
+            .on_disabled_hover_text("Stop recording before changing the working directory.");
+            if icons::button(
+                ui,
+                !capturing,
+                icons::OPEN,
+                "Choose directory",
+                "Choose the working directory for the command.",
+            )
             .clicked()
-        {
-            action = Some(Action::Stop);
-        }
-        if ui
-            .add_enabled(!capturing, egui::Button::new("Demo"))
-            .on_hover_text("Load the bundled synthetic recording to explore the timeline.")
-            .on_disabled_hover_text("Stop the current recording before loading the demo.")
+            {
+                action = Some(Action::PickDirectory);
+            }
+            ui.label("Recording");
+            ui.add(
+                egui::TextEdit::singleline(&mut controls.file_path)
+                    .desired_width(200.)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .margin(egui::Margin::symmetric(4, 6))
+                    .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
+            )
+            .on_hover_text(RECORDING_TOOLTIP);
+            if icons::button(
+                ui,
+                !capturing,
+                icons::SAVE,
+                "Save recording",
+                "Save recording — choose a .fall file. Available when capture has stopped.",
+            )
             .clicked()
-        {
-            action = Some(Action::Demo);
-        }
-    });
-    ui.horizontal(|ui| {
-        ui.label("Directory");
-        ui.add_enabled(
-            !capturing,
-            egui::TextEdit::singleline(&mut controls.cwd)
-                .desired_width(300.)
-                .align(egui::Align2::LEFT_CENTER)
-                .margin(egui::Margin::symmetric(4, 6))
-                .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
-        )
-        .on_hover_text("Working directory for the command being recorded.")
-        .on_disabled_hover_text("Stop the current recording before changing its working directory.");
-        ui.label("Recording");
-        ui.add(
-            egui::TextEdit::singleline(&mut controls.file_path)
-                .desired_width(200.)
-                .align(egui::Align2::LEFT_CENTER)
-                .margin(egui::Margin::symmetric(4, 6))
-                .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
-        )
-            .on_hover_text("Recording path used to initialize the Save and Open file pickers. Recordings use the .fall extension.");
-        if icons::button(
-            ui,
-            !capturing,
-            icons::SAVE,
-            "Save recording",
-            "Save recording — choose a .fall file. Available when capture has stopped.",
-        )
-        .clicked()
-        {
-            action = Some(Action::Save);
-        }
-        if icons::button(
-            ui,
-            !capturing,
-            icons::OPEN,
-            "Open recording",
-            "Open recording — choose a saved .fall file. Available when capture has stopped.",
-        )
-        .clicked()
-        {
-            action = Some(Action::Open);
-        }
-    });
+            {
+                action = Some(Action::Save);
+            }
+            if icons::button(
+                ui,
+                !capturing,
+                icons::OPEN,
+                "Open recording",
+                "Open recording — choose a saved .fall file. Available when capture has stopped.",
+            )
+            .clicked()
+            {
+                action = Some(Action::Open);
+            }
+        },
+    );
     ui.separator();
     ui.horizontal(|ui| {
         ui.strong(format_time(recording.duration_ns as f64))

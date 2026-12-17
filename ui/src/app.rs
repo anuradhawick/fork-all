@@ -61,6 +61,15 @@ impl App {
                 self.selected = Some(2);
                 self.timeline.fit(self.recording.duration_ns);
             }
+            Action::PickDirectory => {
+                if let Some(path) = rfd::FileDialog::new()
+                    .set_title("Choose working directory")
+                    .set_directory(&self.controls.cwd)
+                    .pick_folder()
+                {
+                    self.controls.cwd = path.display().to_string();
+                }
+            }
             Action::Save => self.save_recording(),
             Action::Open => {
                 if let Some(path) = self
