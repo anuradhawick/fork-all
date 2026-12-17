@@ -182,13 +182,39 @@ impl Timeline {
             .map(|p| p.id)
             .collect();
         ids.sort_by_key(|id| (recording.processes[id].start_ns, *id));
+        let label = 155.;
+        let viewport = ui.available_rect_before_wrap();
+        if ui.rect_contains_pointer(viewport) {
+            let (horizontal, zoom, pointer) = ui.input(|input| {
+                (
+                    input.smooth_scroll_delta().x,
+                    input.zoom_delta(),
+                    input.pointer.hover_pos(),
+                )
+            });
+            let timeline_width = (viewport.width() - label).max(1.);
+
+            if horizontal != 0. {
+                self.start_ns = (self.start_ns
+                    - horizontal as f64 / timeline_width as f64 * self.span_ns)
+                    .max(0.);
+                self.follow = false;
+                // Keep the vertical scroll area from treating horizontal scrolling as vertical.
+                ui.input_mut(|input| input.smooth_scroll_delta.x = 0.);
+            }
+
+            if zoom != 1. {
+                let anchor = pointer
+                    .map(|pos| ((pos.x - viewport.left() - label) / timeline_width).clamp(0., 1.))
+                    .unwrap_or(0.5);
+                self.zoom(1. / zoom as f64, anchor as f64);
+            }
+        }
         let mut selection = *selected;
         let mut pan = 0.;
-        let mut zoom = None;
         let start = self.start_ns;
         let span = self.span_ns;
         let end = recording.duration_ns;
-        let label = 155.;
         let mut filter_pid: Option<u32> = None;
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -276,22 +302,8 @@ impl Timeline {
                             * span;
                     }
                     if response.hovered() {
-                        let delta = ui.input(|i| {
-                            if i.modifiers.ctrl {
-                                i.smooth_scroll_delta.y
-                            } else {
-                                0.
-                            }
-                        });
-                        if delta.abs() > 0. {
-                            let a = ui
-                                .input(|i| i.pointer.hover_pos())
-                                .map(|pos| ((pos.x - tr.left()) / tr.width()).clamp(0., 1.) as f64)
-                                .unwrap_or(0.5);
-                            zoom = Some(((-delta as f64 * 0.006).exp(), a));
-                        }
                         response.on_hover_text(format!(
-                            "{} · PID {}\n{}\nClick to inspect · drag to pan · Ctrl + scroll to zoom",
+                            "{} · PID {}\n{}\nClick to inspect · drag or Shift + scroll to pan\nCtrl + scroll to zoom",
                             p.name(),
                             p.pid,
                             format_time(p.duration(end) as f64)
@@ -306,9 +318,6 @@ impl Timeline {
         if pan != 0. {
             self.start_ns = (self.start_ns + pan).max(0.);
             self.follow = false;
-        }
-        if let Some((f, a)) = zoom {
-            self.zoom(f, a);
         }
         if ids.is_empty() {
             ui.label("No matching processes. Start a recording or change the filter.");
