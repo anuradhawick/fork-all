@@ -283,9 +283,15 @@ impl Timeline {
                             ui.close();
                         }
                     });
-                    if response.dragged() {
-                        pan -= ui.input(|i| i.pointer.delta().x) as f64 / tr.width().max(1.) as f64
-                            * span;
+                    if response.dragged_by(egui::PointerButton::Primary) {
+                        let drag = response.drag_delta();
+
+                        pan -= drag.x as f64 / tr.width().max(1.) as f64 * span;
+
+                        ui.scroll_with_delta_animation(
+                            egui::vec2(0., drag.y),
+                            egui::style::ScrollAnimation::none(),
+                        );
                     }
                     if response.hovered() {
                         response.on_hover_text(format!(
