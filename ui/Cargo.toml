@@ -11,6 +11,7 @@ name = "fall"
 path = "src/main.rs"
 
 [dependencies]
+clap.workspace = true
 fork-all-core.workspace = true
 eframe.workspace = true
 shell-words.workspace = true

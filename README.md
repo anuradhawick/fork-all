@@ -86,16 +86,26 @@ web/    static GitHub Pages landing page; no build step
 
 The data flows from `StraceBackend` through `Parser` into normalized `Event`s. `Recording` reconstructs tasks and execution history; the UI consumes the same model as headless capture. Process IDs are scoped to a recording so PID reuse does not merge unrelated tasks, and executable changes are stored separately from process lifetimes.
 
+Inside `ui/src/`, `cli.rs` defines the commands with clap derives. `app.rs` owns the recording, capture lifecycle, shared selection, and file actions. `toolbar.rs` renders controls and returns actions; `timeline.rs` owns navigation and filtering; `inspector.rs` renders the selected process. `desktop.rs` handles launcher registration. `main.rs` just starts the CLI.
+
 ```sh
 cargo run                         # Launch the development GUI
 cargo run -- record -- make -j8   # Start a capture from the checkout
 cargo run -- install-desktop      # Register the development binary
+cargo run -- --help               # Commands and options
 cargo test --workspace            # Parser/model and CLI capture tests
 cargo test -p fork-all-core       # Engine tests only
-cargo fmt --all -- --check
+cargo fmt --all                   # Format the workspace
+cargo fmt --all -- --check        # Check formatting
 ```
 
 `ui` is the default workspace member, so `cargo run` works from the repository root. Use `--workspace` to run all tests. The CLI capture test uses a fixture collector; it does not establish real ptrace support on your machine.
+
+### Formatting
+
+Run `cargo fmt --all` to format the workspace with stable `rustfmt`. The shared `rustfmt.toml` uses four-space indentation, Unix line endings, and 100-column lines.
+
+Existing blank lines between functions are preserved; stable rustfmt does not enforce inserting them. There are no custom formatting scripts or nightly requirements.
 
 If the dock icon is missing only when launching from Snap-installed VS Code's integrated terminal, try a normal terminal or the Fork All launcher. The child process can inherit VS Code's Snap identity and confuse GNOME's app matching.
 
@@ -124,3 +134,5 @@ To publish it, select **GitHub Actions** under the repository's **Settings → P
 ## License
 
 [GNU General Public License v3.0 only](LICENSE) (`GPL-3.0-only`).
+
+The bundled [Material Icons font](ui/assets/fonts/) is licensed under Apache-2.0.

@@ -1,0 +1,256 @@
+use crate::format::format_time;
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
+use fork_all_core::model::Recording;
+
+pub struct Timeline {
+    pub follow: bool,
+    filter: String,
+    show_threads: bool,
+    start_ns: f64,
+    span_ns: f64,
+}
+
+impl Default for Timeline {
+    fn default() -> Self {
+        Self {
+            follow: true,
+            filter: String::new(),
+            show_threads: false,
+            start_ns: 0.,
+            span_ns: 7e9,
+        }
+    }
+}
+
+impl Timeline {
+    pub fn clear_filter(&mut self) {
+        self.filter.clear();
+    }
+
+    pub fn fit(&mut self, duration_ns: u64) {
+        self.start_ns = 0.;
+        self.span_ns = (duration_ns as f64 * 1.025).max(1e6);
+    }
+
+    fn zoom(&mut self, factor: f64, anchor: f64) {
+        let old = self.span_ns;
+        self.span_ns = (old * factor).clamp(1_000., 1e16);
+        self.start_ns = (self.start_ns + (old - self.span_ns) * anchor).max(0.);
+        self.follow = false;
+    }
+
+    fn ruler(&self, ui: &mut egui::Ui) {
+        let width = ui.available_width().max(100.);
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 30.), Sense::hover());
+        let label = 155.;
+        let timeline = Rect::from_min_max(Pos2::new(rect.left() + label, rect.top()), rect.max);
+        let painter = ui.painter();
+        painter.text(
+            rect.left_center(),
+            Align2::LEFT_CENTER,
+            "PROCESS / PID",
+            FontId::proportional(11.),
+            ui.visuals().weak_text_color(),
+        );
+        let step = tick_step(self.span_ns / 7.);
+        let first = (self.start_ns / step).ceil() * step;
+        for n in 0..12 {
+            let t = first + step * n as f64;
+            let x =
+                timeline.left() + ((t - self.start_ns) / self.span_ns) as f32 * timeline.width();
+            if x > timeline.right() {
+                break;
+            }
+            painter.line_segment(
+                [
+                    Pos2::new(x, rect.bottom() - 7.),
+                    Pos2::new(x, rect.bottom()),
+                ],
+                Stroke::new(1_f32, ui.visuals().weak_text_color()),
+            );
+            painter.text(
+                Pos2::new(x + 3., rect.top() + 5.),
+                Align2::LEFT_TOP,
+                format_time(t),
+                FontId::monospace(10.),
+                ui.visuals().text_color(),
+            );
+        }
+    }
+
+    pub fn show(&mut self, ui: &mut egui::Ui, recording: &Recording, selected: &mut Option<u64>) {
+        ui.horizontal(|ui| {
+            if ui.button("Fit").clicked() {
+                self.fit(recording.duration_ns);
+            }
+            if ui.button("−").clicked() {
+                self.zoom(2., 0.5);
+            }
+            if ui.button("+").clicked() {
+                self.zoom(0.5, 0.5);
+            }
+            ui.checkbox(&mut self.follow, "Follow live");
+            ui.separator();
+            ui.label("Filter");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.filter)
+                    .hint_text("name, PID, arguments")
+                    .desired_width(160.),
+            );
+            ui.checkbox(&mut self.show_threads, "Threads");
+        });
+        self.ruler(ui);
+        let query = self.filter.to_lowercase();
+        let mut ids: Vec<u64> = recording
+            .processes
+            .values()
+            .filter(|p| {
+                (self.show_threads || !p.is_thread)
+                    && (query.is_empty()
+                        || p.name().to_lowercase().contains(&query)
+                        || p.pid.to_string().contains(&query)
+                        || p.executions
+                            .iter()
+                            .any(|e| e.arguments.to_lowercase().contains(&query)))
+            })
+            .map(|p| p.id)
+            .collect();
+        ids.sort_by_key(|id| (recording.processes[id].start_ns, *id));
+        let mut selection = *selected;
+        let mut pan = 0.;
+        let mut zoom = None;
+        let start = self.start_ns;
+        let span = self.span_ns;
+        let end = recording.duration_ns;
+        let label = 155.;
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show_rows(ui, 26., ids.len(), |ui, range| {
+                for index in range {
+                    let p = &recording.processes[&ids[index]];
+                    let (rect, response) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width().max(100.), 26.),
+                        Sense::click_and_drag(),
+                    );
+                    let painter = ui.painter_at(rect);
+                    if selection == Some(p.id) {
+                        painter.rect_filled(rect, 2., ui.visuals().selection.bg_fill);
+                    } else if index % 2 == 0 {
+                        painter.rect_filled(rect, 0., ui.visuals().faint_bg_color);
+                    }
+                    let mut depth = 0;
+                    let mut parent = p.parent;
+                    while let Some(id) = parent {
+                        depth += 1;
+                        if depth >= 5 {
+                            break;
+                        }
+                        parent = recording.processes.get(&id).and_then(|p| p.parent);
+                    }
+                    let left = rect.left() + 5. + depth as f32 * 9.;
+                    let text = format!("{}  {}", p.name(), p.pid);
+                    painter
+                        .with_clip_rect(Rect::from_min_max(
+                            rect.min,
+                            Pos2::new(rect.left() + label - 3., rect.bottom()),
+                        ))
+                        .text(
+                            Pos2::new(left, rect.center().y),
+                            Align2::LEFT_CENTER,
+                            text,
+                            FontId::proportional(12.),
+                            ui.visuals().text_color(),
+                        );
+                    let tr =
+                        Rect::from_min_max(Pos2::new(rect.left() + label, rect.top()), rect.max);
+                    let tp = painter.with_clip_rect(tr);
+                    let step = tick_step(span / 7.);
+                    let first = (start / step).ceil() * step;
+                    for n in 0..12 {
+                        let x = tr.left()
+                            + ((first + step * n as f64 - start) / span) as f32 * tr.width();
+                        if x > tr.right() {
+                            break;
+                        }
+                        tp.line_segment(
+                            [Pos2::new(x, tr.top()), Pos2::new(x, tr.bottom())],
+                            Stroke::new(
+                                0.5_f32,
+                                ui.visuals().weak_text_color().gamma_multiply(0.22),
+                            ),
+                        );
+                    }
+                    let x0 = tr.left() + ((p.start_ns as f64 - start) / span) as f32 * tr.width();
+                    let x1 = tr.left()
+                        + ((p.end_ns.unwrap_or(end) as f64 - start) / span) as f32 * tr.width();
+                    if x1 >= tr.left() && x0 <= tr.right() {
+                        let color = match p.exit.as_deref() {
+                            Some("0") => Color32::from_rgb(58, 154, 141),
+                            Some(_) => Color32::from_rgb(203, 100, 90),
+                            None => Color32::from_rgb(89, 140, 216),
+                        };
+                        let bar = Rect::from_min_max(
+                            Pos2::new(x0.max(tr.left()), rect.top() + 5.),
+                            Pos2::new(x1.max(x0 + 2.).min(tr.right()), rect.bottom() - 5.),
+                        );
+                        tp.rect_filled(bar, 3., color);
+                    }
+                    if response.clicked() {
+                        selection = Some(p.id);
+                    }
+                    if response.dragged() {
+                        pan -= ui.input(|i| i.pointer.delta().x) as f64 / tr.width().max(1.) as f64
+                            * span;
+                    }
+                    if response.hovered() {
+                        let delta = ui.input(|i| {
+                            if i.modifiers.ctrl {
+                                i.smooth_scroll_delta.y
+                            } else {
+                                0.
+                            }
+                        });
+                        if delta.abs() > 0. {
+                            let a = ui
+                                .input(|i| i.pointer.hover_pos())
+                                .map(|pos| ((pos.x - tr.left()) / tr.width()).clamp(0., 1.) as f64)
+                                .unwrap_or(0.5);
+                            zoom = Some(((-delta as f64 * 0.006).exp(), a));
+                        }
+                        response.on_hover_text(format!(
+                            "{} · PID {}\n{}",
+                            p.name(),
+                            p.pid,
+                            format_time(p.duration(end) as f64)
+                        ));
+                    }
+                }
+            });
+        *selected = selection;
+        if pan != 0. {
+            self.start_ns = (self.start_ns + pan).max(0.);
+            self.follow = false;
+        }
+        if let Some((f, a)) = zoom {
+            self.zoom(f, a);
+        }
+        if ids.is_empty() {
+            ui.label("No matching processes. Start a recording or change the filter.");
+        }
+    }
+}
+
+fn tick_step(ideal: f64) -> f64 {
+    let power = 10f64.powf(ideal.max(1.).log10().floor());
+    let ratio = ideal / power;
+    power
+        * if ratio <= 1. {
+            1.
+        } else if ratio <= 2. {
+            2.
+        } else if ratio <= 5. {
+            5.
+        } else {
+            10.
+        }
+}

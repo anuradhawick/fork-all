@@ -14,6 +14,7 @@ fn record(lines: &[&str]) -> Recording {
     assert_eq!(p.unparsed, 0);
     r
 }
+
 #[test]
 fn fork_exec_files_exit() {
     let r = record(&[
@@ -31,6 +32,7 @@ fn fork_exec_files_exit() {
     assert_eq!(child.files.len(), 1);
     assert_eq!(child.duration(r.duration_ns), 4_000_000);
 }
+
 #[test]
 fn resumed_clone_child_exits_first() {
     let r = record(&[
@@ -45,6 +47,7 @@ fn resumed_clone_child_exits_first() {
     assert_eq!(child.parent, Some(1));
     assert_eq!(child.end_ns, Some(3_000_000));
 }
+
 #[test]
 fn pid_reuse_and_thread() {
     let mut r = Recording::new("x".into(), "/tmp".into(), "test".into());
@@ -65,6 +68,7 @@ fn pid_reuse_and_thread() {
     assert_eq!(r.processes.len(), 3);
     assert_eq!(r.processes.values().filter(|p| p.is_thread).count(), 2);
 }
+
 #[test]
 fn persistence() {
     let dir = tempfile::tempdir().unwrap();
@@ -75,6 +79,7 @@ fn persistence() {
     assert_eq!(loaded.processes.len(), r.processes.len());
     assert_eq!(loaded.duration_ns, r.duration_ns);
 }
+
 #[test]
 fn failed_exec_and_chdir() {
     let r = record(&[

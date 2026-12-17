@@ -1,5 +1,4 @@
 use std::{env, fs, io, path::Path};
-
 pub const APP_ID: &str = "io.github.anuradhawick.ForkAll";
 pub const ICON_PNG: &[u8] = include_bytes!("../assets/fork-all.png");
 

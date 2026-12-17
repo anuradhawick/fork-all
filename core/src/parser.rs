@@ -8,6 +8,7 @@ pub struct Parser {
     pending: HashMap<u32, (u64, String)>,
     pub unparsed: u64,
 }
+
 fn epoch_ns(s: &str) -> Option<u64> {
     let (seconds, fraction) = s.split_once('.')?;
     let sec = seconds.parse::<u64>().ok()?;
@@ -17,6 +18,7 @@ fn epoch_ns(s: &str) -> Option<u64> {
     let frac = fraction.parse::<u64>().ok()? * 10u64.pow(9 - fraction.len() as u32);
     sec.checked_mul(1_000_000_000)?.checked_add(frac)
 }
+
 fn quoted(s: &str) -> Option<(String, &str)> {
     let start = s.find('"')?;
     let mut escaped = false;
@@ -38,6 +40,7 @@ fn quoted(s: &str) -> Option<(String, &str)> {
     }
     None
 }
+
 fn array_text(s: &str) -> String {
     let Some(start) = s.find('[') else {
         return s.trim().to_owned();
@@ -62,10 +65,12 @@ fn array_text(s: &str) -> String {
     }
     s[start..].to_owned()
 }
+
 impl Parser {
     pub fn unfinished(&self) -> usize {
         self.pending.len()
     }
+
     pub fn line(&mut self, line: &str) -> Vec<Event> {
         let line = line.trim();
         if line.is_empty() {
@@ -150,15 +155,14 @@ impl Parser {
                     .next()
                     .unwrap_or("")
                     .parse::<u32>()
+                    && child != 0
                 {
-                    if child != 0 {
-                        events.push(Event::Fork {
-                            time,
-                            parent: pid,
-                            child,
-                            thread: args.contains("CLONE_THREAD"),
-                        });
-                    }
+                    events.push(Event::Fork {
+                        time,
+                        parent: pid,
+                        child,
+                        thread: args.contains("CLONE_THREAD"),
+                    });
                 }
             }
             "execve" | "execveat" if success => {
@@ -177,14 +181,14 @@ impl Parser {
                 }
             }
             "fchdir" if success => {
-                if let Some((_, path)) = args.split_once('<') {
-                    if let Some(path) = path.strip_suffix('>') {
-                        events.push(Event::Cwd {
-                            time,
-                            pid,
-                            path: path.into(),
-                        });
-                    }
+                if let Some((_, path)) = args.split_once('<')
+                    && let Some(path) = path.strip_suffix('>')
+                {
+                    events.push(Event::Cwd {
+                        time,
+                        pid,
+                        path: path.into(),
+                    });
                 }
             }
             "wait4" | "waitid" | "exit" | "exit_group" | "getpid" | "getppid" | "execve"

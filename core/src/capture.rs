@@ -21,24 +21,30 @@ pub enum Message {
         diagnostics: Vec<String>,
     },
 }
+
 pub trait CaptureBackend {
     fn start(&self, args: Vec<String>, cwd: PathBuf) -> Capture;
 }
+
 pub struct StraceBackend;
+
 pub struct Capture {
     pub messages: Receiver<Message>,
     stop: Arc<AtomicBool>,
 }
+
 impl Capture {
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
     }
 }
+
 impl Drop for Capture {
     fn drop(&mut self) {
         self.stop();
     }
 }
+
 impl CaptureBackend for StraceBackend {
     fn start(&self, args: Vec<String>, cwd: PathBuf) -> Capture {
         let (tx, messages) = mpsc::sync_channel(128);
@@ -55,6 +61,7 @@ impl CaptureBackend for StraceBackend {
         Capture { messages, stop }
     }
 }
+
 fn output<R: Read + Send + 'static>(reader: R, tx: SyncSender<Message>, label: &'static str) {
     thread::spawn(move || {
         let mut reader = BufReader::new(reader);
@@ -71,6 +78,7 @@ fn output<R: Read + Send + 'static>(reader: R, tx: SyncSender<Message>, label: &
         }
     });
 }
+
 fn run(
     args: Vec<String>,
     cwd: PathBuf,
@@ -152,10 +160,10 @@ fn run(
             let _ = child.wait();
             return Ok(());
         }
-        if let Some(status) = status {
-            if n == 0 {
-                break status;
-            }
+        if let Some(status) = status
+            && n == 0
+        {
+            break status;
         }
         if n == 0 {
             thread::sleep(Duration::from_millis(15));

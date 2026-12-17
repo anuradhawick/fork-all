@@ -12,6 +12,7 @@ pub struct Execution {
     pub arguments: String,
     pub cwd: Option<String>,
 }
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FileEvent {
     pub at_ns: u64,
@@ -19,6 +20,7 @@ pub struct FileEvent {
     pub detail: String,
     pub result: String,
 }
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Process {
     pub id: u64,
@@ -32,6 +34,7 @@ pub struct Process {
     pub cwd: Option<String>,
     pub files: Vec<FileEvent>,
 }
+
 impl Process {
     pub fn name(&self) -> &str {
         self.executions
@@ -39,10 +42,12 @@ impl Process {
             .map(|e| e.executable.rsplit('/').next().unwrap_or(&e.executable))
             .unwrap_or(if self.is_thread { "thread" } else { "process" })
     }
+
     pub fn duration(&self, now: u64) -> u64 {
         self.end_ns.unwrap_or(now).saturating_sub(self.start_ns)
     }
 }
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Recording {
     pub version: u32,
@@ -58,6 +63,7 @@ pub struct Recording {
     #[serde(skip)]
     next_id: u64,
 }
+
 #[derive(Clone, Debug)]
 pub enum Event {
     Fork {
@@ -94,6 +100,7 @@ pub enum Event {
         pid: u32,
     },
 }
+
 impl Recording {
     pub fn new(command: String, cwd: String, backend: String) -> Self {
         Self {
@@ -109,6 +116,7 @@ impl Recording {
             next_id: 1,
         }
     }
+
     fn ensure(&mut self, pid: u32, time: u64) -> u64 {
         self.duration_ns = self.duration_ns.max(time);
         if let Some(id) = self.active.get(&pid) {
@@ -141,6 +149,7 @@ impl Recording {
         self.active.insert(pid, id);
         id
     }
+
     pub fn apply(&mut self, event: Event) {
         match event {
             Event::Seen { time, pid } => {
@@ -231,6 +240,7 @@ impl Recording {
             }
         }
     }
+
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let dir = path
             .parent()
@@ -247,6 +257,7 @@ impl Recording {
         temp.persist(path).map_err(|e| e.error)?;
         Ok(())
     }
+
     pub fn load(path: &Path) -> io::Result<Self> {
         let f = std::fs::File::open(path)?;
         let r: Self = serde_json::from_reader(BufReader::new(f)).map_err(io::Error::other)?;
@@ -269,6 +280,7 @@ impl Recording {
         }
         Ok(r)
     }
+
     pub fn demo() -> Self {
         let mut r = Self::new(
             "cargo build --release (synthetic demo)".into(),
