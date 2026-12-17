@@ -1,42 +1,126 @@
-# ForkAll — Linux profiler prototype
+<p align="center">
+  <img src="ui/assets/fork-all.png" width="160" height="160" alt="A fork stuck in a peach — the Fork All icon">
+</p>
+<h1 align="center">Fork All</h1>
+<p align="center">See what your build is actually doing.</p>
+<p align="center"><b>Linux · Rust + egui · GPLv3</b></p>
 
-A native Rust/egui desktop build profiler. This **first milestone** implements a live strace-backed collector, an event model, a zoomable virtualized timeline, process inspection, filesystem syscall events, and save/open of versioned JSON recordings.
+Fork All is a native Linux build profiler. Run a command, watch its descendant processes on a timeline, and inspect the executable, arguments, working directory, exit status, and filesystem operations behind each task. No changes to your build scripts required.
 
-## Build and run
+The app is **Fork All**, the executable is **`fall`**, and recordings use **`.fall`**. The peach is intentional.
 
-Linux with Rust 1.90+ and strace. On Debian/Ubuntu:
+> **Early prototype.** Capture currently uses `strace`, which changes workload timing. eBPF capture, overhead benchmarks, and large-recording performance work are still ahead.
 
-    sudo apt install build-essential pkg-config libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev strace
-    cargo run --release
+## What you can do
 
-The app starts with a clearly labeled synthetic demonstration. Enter a command and a working directory, then click Record. Command parsing is shell-style argument splitting, not shell execution; use `sh -c '...'` explicitly for shell pipelines.
+- Record a command and its descendant processes live.
+- Pan and zoom through process lifetimes, with parent relationships shown by indentation.
+- Filter by executable name, PID, or captured arguments; optionally show threads.
+- Inspect execution history, working directories, exit statuses, and observed filesystem syscalls.
+- Save a recording and reopen it later, or capture without opening a window.
 
-    cargo run --release -- record -- cargo build --release
-    cargo run --release -- open build.forktrace
-    cargo run --release -- capture -o build.forktrace -- cargo build --release
-    cargo test
+This profiles process activity around a build. It does not currently provide CPU sampling, call stacks, dependency inference, or critical-path analysis.
 
-Timeline: click to inspect, drag horizontally to pan, Ctrl+scroll to zoom, Fit to reset. Click Output / diagnostics to inspect capture errors. Save and Open use the supplied recording path. Recordings contain command arguments and paths; inspect them before sharing.
+## Build and install
 
-## Architecture
+You need Linux, Rust **1.95+**, and `strace`. On Debian/Ubuntu, install the native build dependencies:
 
-- `model.rs`: normalized process/task identity, execution records, filesystem events, JSON recording format.
-- `parser.rs`: strace interleaved and unfinished/resumed syscall parsing.
-- `capture.rs`: backend interface; background strace collector and cancellation.
-- `main.rs`: eframe/egui interface.
-- `tests/trace.rs`: fixture-based parser, process identity and persistence tests.
+```sh
+sudo apt install build-essential pkg-config libx11-dev libxkbcommon-dev \
+  libwayland-dev libgl1-mesa-dev strace
+```
 
-## Current limitations
+Then build from source:
 
-This is not full parity. strace is the compatibility backend, with higher overhead and wall-clock microsecond timestamps; no eBPF collector yet. File tracking is syscall-level and best-effort. CWD inheritance is approximate and may be unknown; paths and arguments are trace strings, not guaranteed complete or losslessly decoded. The GUI retains the event model in memory, JSON save/load are synchronous, and large recordings are not yet benchmarked. Capture of task creation and exit is best-effort, with no reliable kernel loss accounting. Command output is aggregated and bounded; not attributed to individual processes. Stop kills the original process group; descendants escaping the group may survive. The tested backend requires ptrace permission. No CPU usage, dependencies or critical-path estimation yet.
+```sh
+git clone https://github.com/anuradhawick/fork-all.git
+cd fork-all
+cargo install --path ui --locked
+fall install-desktop
+```
 
-## Next
+Make sure Cargo's bin directory (usually `~/.cargo/bin`) is on your `PATH`. The Cargo package is named `fork-all`; it installs the `fall` binary. These commands install from the checkout, without requiring a crates.io release.
 
-1. Implement Aya eBPF lifecycle capture and monotonic timing as a second backend.
-2. Add controlled benchmark fixtures and compare process-only and detailed capture overhead.
-3. Implement indexed, asynchronous SQLite storage and robust file path resolution.
-4. Add precise live measurement, hierarchy collapse, search, CPU utilization and recording comparison.
+`fall install-desktop` registers a per-user launcher and dock icon using the executable's absolute path. Run it again if you move or reinstall the binary. No root access is needed for desktop registration.
+
+## Profile a build
+
+```sh
+# Open the GUI and immediately record a command.
+fall record -- cargo build --release
+
+# Capture without a window, then inspect the recording later.
+fall capture -o build.fall -- cargo build --release
+fall open build.fall
+```
+
+Commands inherit the directory you launch `fall` from. In the GUI, you can set the command and working directory before recording. Starting without arguments opens a clearly labeled synthetic demo.
+
+The command field splits shell-style arguments; it does not execute a shell. For pipelines, redirection, or expansion, launch one explicitly:
+
+```sh
+fall record -- sh -c 'make clean && make -j8'
+```
+
+| Control | Action |
+| --- | --- |
+| Click a process row | Inspect its metadata and file operations |
+| Drag horizontally | Pan the timeline |
+| Ctrl + scroll | Zoom around the cursor |
+| Fit | Show the whole recording |
+| Follow live | Keep the view fitted while recording |
+| Save / Open | Choose a `.fall` recording with a file picker |
+| Output / diagnostics | Read command output and collector warnings |
+
+File pickers use the desktop's XDG portal service. If unavailable, install `xdg-desktop-portal` and the backend for your desktop, such as `xdg-desktop-portal-gnome` or `xdg-desktop-portal-gtk`.
+
+## Work on the project
+
+The Cargo workspace separates the capture engine from the interface:
+
+```text
+core/   fork-all-core: capture backends, strace parser, events, recordings
+ui/     fork-all: egui interface, desktop integration, fall CLI
+web/    static GitHub Pages landing page; no build step
+```
+
+The data flows from `StraceBackend` through `Parser` into normalized `Event`s. `Recording` reconstructs tasks and execution history; the UI consumes the same model as headless capture. Process IDs are scoped to a recording so PID reuse does not merge unrelated tasks, and executable changes are stored separately from process lifetimes.
+
+```sh
+cargo run                         # Launch the development GUI
+cargo run -- record -- make -j8   # Start a capture from the checkout
+cargo run -- install-desktop      # Register the development binary
+cargo test --workspace            # Parser/model and CLI capture tests
+cargo test -p fork-all-core       # Engine tests only
+cargo fmt --all -- --check
+```
+
+`ui` is the default workspace member, so `cargo run` works from the repository root. Use `--workspace` to run all tests. The CLI capture test uses a fixture collector; it does not establish real ptrace support on your machine.
+
+If the dock icon is missing only when launching from Snap-installed VS Code's integrated terminal, try a normal terminal or the Fork All launcher. The child process can inherit VS Code's Snap identity and confuse GNOME's app matching.
+
+## Measurement limits
+
+- **Capture overhead:** `strace` is a compatibility backend, not a low-overhead collector. There are no published overhead measurements yet.
+- **Timing:** values are stored in integer nanoseconds, but the backend uses wall-clock timestamps with microsecond precision, not a monotonic clock.
+- **Files and paths:** filesystem events are best-effort syscall observations, not complete byte-level I/O accounting. Arguments and paths are trace strings; working-directory inheritance and path resolution can be approximate or unknown.
+- **Completeness:** task creation and exit tracking are best-effort. Diagnostics report parsing problems and unfinished records, but there is no reliable kernel event-loss accounting.
+- **Storage:** versioned JSON recordings stay in memory; saving and loading are synchronous. Large traces are not yet benchmarked.
+- **Output and stopping:** output is aggregated, bounded in the GUI, and not attributed per process. Stop kills the original process group; descendants that escape it may survive.
+- **Permissions:** live tracing requires permission to use ptrace. A failed command or collector can still produce a partial recording; inspect its diagnostics.
+
+Recordings include command arguments and filesystem paths. Review them before sharing. Command output is shown during capture but is not persisted in the recording format.
+
+## Next up
+
+The main priorities are an Aya eBPF backend with monotonic timing and event-loss reporting, controlled overhead benchmarks, and indexed asynchronous storage. Timeline navigation and analysis will grow on top of those foundations.
+
+## Website
+
+The single-page site lives in [`web/`](web/). Preview it with `python3 -m http.server 3000 --directory web`.
+
+To publish it, select **GitHub Actions** under the repository's **Settings → Pages → Build and deployment → Source**. The included [Pages workflow](.github/workflows/pages.yml) deploys `web/` when its files change on `main`, or when you run the workflow manually.
 
 ## License
 
-Licensed under the GNU General Public License, version 3 (GPL-3.0-only). See [LICENSE](LICENSE).
+[GNU General Public License v3.0 only](LICENSE) (`GPL-3.0-only`).

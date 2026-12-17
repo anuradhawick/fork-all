@@ -1,4 +1,4 @@
-use fork_all::{
+use fork_all_core::{
     model::{Event, Recording},
     parser::Parser,
 };
@@ -68,7 +68,7 @@ fn pid_reuse_and_thread() {
 #[test]
 fn persistence() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("test.forktrace");
+    let path = dir.path().join("test.fall");
     let r = Recording::demo();
     r.save(&path).unwrap();
     let loaded = Recording::load(&path).unwrap();

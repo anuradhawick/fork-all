@@ -1,0 +1,24 @@
+[package]
+name = "fork-all"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Native Linux build profiler interface and CLI"
+
+[[bin]]
+name = "fall"
+path = "src/main.rs"
+
+[dependencies]
+fork-all-core.workspace = true
+eframe.workspace = true
+shell-words.workspace = true
+rfd.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Unify with eframe's winit to enable native-looking Wayland decorations.
+winit.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

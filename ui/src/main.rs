@@ -1,12 +1,14 @@
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
+use fork_all_core::{
+    capture::{Capture, CaptureBackend, Message, StraceBackend},
+    model::Recording,
+};
 use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use fork_all::{
-    capture::{Capture, CaptureBackend, Message, StraceBackend},
-    model::Recording,
-};
+
+mod desktop;
 
 struct App {
     recording: Recording,
@@ -36,7 +38,7 @@ impl App {
             capture: None,
             command: "cargo build --release".into(),
             cwd,
-            file_path: "build.forktrace".into(),
+            file_path: "build.fall".into(),
             filter: String::new(),
             selected: Some(2),
             show_threads: false,
@@ -52,6 +54,52 @@ impl App {
     fn fit(&mut self) {
         self.start_ns = 0.;
         self.span_ns = (self.recording.duration_ns as f64 * 1.025).max(1e6);
+    }
+    fn recording_dialog(&self) -> rfd::FileDialog {
+        let path = std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(&self.file_path);
+        let mut dialog = rfd::FileDialog::new().add_filter("Fork All recording", &["fall"]);
+        if let Some(parent) = path.parent() {
+            dialog = dialog.set_directory(parent);
+        }
+        if let Some(name) = path.file_name() {
+            dialog = dialog.set_file_name(name.to_string_lossy());
+        }
+        dialog
+    }
+    fn save_recording(&mut self) {
+        let Some(mut path) = self
+            .recording_dialog()
+            .set_title("Save recording")
+            .save_file()
+        else {
+            return;
+        };
+        if path.extension().is_none() {
+            path.set_extension("fall");
+        }
+        self.status = match self.recording.save(&path) {
+            Ok(()) => {
+                self.file_path = path.display().to_string();
+                format!("Saved {}", path.display())
+            }
+            Err(e) => format!("Save failed: {e}"),
+        };
+    }
+    fn open_recording(&mut self, path: &Path) {
+        match Recording::load(path) {
+            Ok(r) => {
+                self.recording = r;
+                self.file_path = path.display().to_string();
+                self.selected = None;
+                self.filter.clear();
+                self.output.clear();
+                self.fit();
+                self.status = format!("Opened {}", path.display());
+            }
+            Err(e) => self.status = format!("Open failed: {e}"),
+        }
     }
     fn start(&mut self, args: Vec<String>) {
         if self.capture.is_some() {
@@ -427,11 +475,14 @@ fn format_time(ns: f64) -> String {
     }
 }
 impl eframe::App for App {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll(ctx);
-        egui::TopBottomPanel::top("top").show(ctx, |ui| {
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        egui::Panel::top("top").resizable(false).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.heading("fork-all");
+                ui.heading("Fork All");
                 ui.weak("BUILD PROFILER");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(&self.status);
@@ -484,23 +535,18 @@ impl eframe::App for App {
                     .add_enabled(self.capture.is_none(), egui::Button::new("Save"))
                     .clicked()
                 {
-                    self.status = match self.recording.save(Path::new(&self.file_path)) {
-                        Ok(()) => "Saved recording".into(),
-                        Err(e) => format!("Save failed: {e}"),
-                    };
+                    self.save_recording();
                 }
                 if ui
                     .add_enabled(self.capture.is_none(), egui::Button::new("Open"))
                     .clicked()
                 {
-                    match Recording::load(Path::new(&self.file_path)) {
-                        Ok(r) => {
-                            self.recording = r;
-                            self.selected = None;
-                            self.fit();
-                            self.status = "Opened recording".into();
-                        }
-                        Err(e) => self.status = format!("Open failed: {e}"),
+                    if let Some(path) = self
+                        .recording_dialog()
+                        .set_title("Open recording")
+                        .pick_file()
+                    {
+                        self.open_recording(&path);
                     }
                 }
             });
@@ -524,10 +570,10 @@ impl eframe::App for App {
             });
         });
         if self.show_output {
-            egui::TopBottomPanel::bottom("output")
+            egui::Panel::bottom("output")
                 .resizable(true)
-                .default_height(180.)
-                .show(ctx, |ui| {
+                .default_size(180.)
+                .show(ui, |ui| {
                     ui.heading("Capture output");
                     for note in &self.recording.diagnostics {
                         ui.label(note);
@@ -539,18 +585,18 @@ impl eframe::App for App {
                         });
                 });
         }
-        egui::SidePanel::right("inspector")
+        egui::Panel::right("inspector")
             .resizable(true)
-            .default_width(315.)
-            .min_width(220.)
-            .show(ctx, |ui| self.inspector(ui));
-        egui::CentralPanel::default().show(ctx, |ui| self.timeline(ui));
+            .default_size(315.)
+            .min_size(220.)
+            .show(ui, |ui| self.inspector(ui));
+        egui::CentralPanel::default().show(ui, |ui| self.timeline(ui));
     }
 }
 fn headless(args: &[String]) -> i32 {
     // Capture the same event stream without constructing a window.
     if args.len() < 4 || args[0] != "-o" || args[2] != "--" {
-        eprintln!("Usage: fork-all capture -o recording.forktrace -- command [args...]");
+        eprintln!("Usage: fall capture -o recording.fall -- command [args...]");
         return 2;
     }
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
@@ -593,11 +639,22 @@ fn headless(args: &[String]) -> i32 {
 }
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("install-desktop") {
+        match desktop::install() {
+            Ok(()) => return Ok(()),
+            Err(err) => {
+                eprintln!("Desktop installation failed: {err}");
+                std::process::exit(1);
+            }
+        }
+    }
     if args.first().map(String::as_str) == Some("capture") {
         std::process::exit(headless(&args[1..]));
     }
     if matches!(args.first().map(String::as_str), Some("-h" | "--help")) {
-        println!("fork-all [record -- COMMAND... | open FILE | capture -o FILE -- COMMAND...]");
+        println!(
+            "fall [record -- COMMAND... | open FILE | capture -o FILE -- COMMAND... | install-desktop]"
+        );
         return Ok(());
     }
     let mut app = App::new();
@@ -610,27 +667,24 @@ fn main() -> eframe::Result<()> {
         app.start(command);
     } else if args.first().map(String::as_str) == Some("open") {
         if let Some(path) = args.get(1) {
-            match Recording::load(Path::new(path)) {
-                Ok(r) => {
-                    app.recording = r;
-                    app.selected = None;
-                    app.fit();
-                    app.status = "Opened recording".into();
-                }
-                Err(e) => app.status = e.to_string(),
-            }
+            app.open_recording(Path::new(path));
         }
     }
     eframe::run_native(
-        "fork-all",
+        "Fork All",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
+                .with_app_id(desktop::APP_ID)
+                .with_icon(
+                    eframe::icon_data::from_png_bytes(desktop::ICON_PNG)
+                        .expect("valid embedded app icon"),
+                )
                 .with_inner_size([1280., 790.])
                 .with_min_inner_size([800., 480.]),
             ..Default::default()
         },
         Box::new(move |cc| {
-            cc.egui_ctx.set_visuals(egui::Visuals::dark());
+            cc.egui_ctx.set_theme(egui::ThemePreference::System);
             Ok(Box::new(app))
         }),
     )

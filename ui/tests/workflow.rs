@@ -1,6 +1,6 @@
 //! Tests the full CLI, collector, parser and storage pipeline without ptrace privileges.
+use fork_all_core::model::Recording;
 use std::{fs, os::unix::fs::PermissionsExt, process::Command};
-use fork_all::model::Recording;
 
 #[test]
 fn headless_capture_with_fixture_collector() {
@@ -21,13 +21,13 @@ printf '%s\n' \
     )
     .unwrap();
     fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
-    let recording = dir.path().join("test.forktrace");
+    let recording = dir.path().join("test.fall");
     let path = format!(
         "{}:{}",
         dir.path().display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    let result = Command::new(env!("CARGO_BIN_EXE_fork-all"))
+    let result = Command::new(env!("CARGO_BIN_EXE_fall"))
         .args(["capture", "-o"])
         .arg(&recording)
         .args(["--", "/bin/true"])
