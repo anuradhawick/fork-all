@@ -87,7 +87,19 @@ pub fn show(
     capturing: bool,
     status: &str,
 ) -> Option<Action> {
-    let mut action = None;
+    show_header(ui, status);
+    ui.add_space(6.);
+
+    let before_action = show_run_before(ui, controls, capturing);
+    let command_action = show_command(ui, controls, capturing);
+    let paths_action = show_paths(ui, controls, capturing);
+
+    show_status(ui, controls, recording);
+
+    before_action.or(command_action).or(paths_action)
+}
+
+fn show_header(ui: &mut egui::Ui, status: &str) {
     ui.horizontal(|ui| {
         ui.heading("Fork All");
         ui.weak("BUILD PROFILER");
@@ -95,161 +107,127 @@ pub fn show(
             ui.label(status).on_hover_text(STATUS_TOOLTIP);
         });
     });
-    ui.add_space(6.);
-    ui.allocate_ui_with_layout(
-        egui::vec2(ui.available_width(), icons::BUTTON_HEIGHT),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| {
-            field_label(ui, "Run before");
-            let input = ui.add_enabled(
-                !capturing,
-                egui::TextEdit::singleline(&mut controls.before_input)
-                    .desired_width(400.)
-                    .align(egui::Align2::LEFT_CENTER)
-                    .margin(egui::Margin::symmetric(4, 6))
-                    .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
-            );
-            if input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !capturing {
-                action = Some(Action::AddBefore);
-            }
-            input.on_hover_text(BEFORE_TOOLTIP);
+}
+
+fn show_run_before(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Option<Action> {
+    let mut action = None;
+    field_row(ui, |ui| {
+        field_label(ui, "Run before");
+        let input = ui.add_enabled(!capturing, field_edit(&mut controls.before_input, 400.));
+        if input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !capturing {
+            action = Some(Action::AddBefore);
+        }
+        input.on_hover_text(BEFORE_TOOLTIP);
+        if icons::button(
+            ui,
+            !capturing && !controls.before_input.trim().is_empty(),
+            icons::ADD,
+            "Add run-before command",
+            ADD_BEFORE_TOOLTIP,
+        )
+        .clicked()
+        {
+            action = Some(Action::AddBefore);
+        }
+    });
+
+    for (index, command) in controls.before_commands.iter().enumerate() {
+        field_row(ui, |ui| {
+            field_label(ui, if index == 0 { "Run order" } else { "" });
+            let mut text = command.as_str();
+            ui.add(field_edit(&mut text, 400.)).on_hover_text(command);
             if icons::button(
                 ui,
-                !capturing && !controls.before_input.trim().is_empty(),
-                icons::ADD,
-                "Add run-before command",
-                ADD_BEFORE_TOOLTIP,
+                !capturing,
+                icons::CLEAR,
+                "Remove run-before command",
+                REMOVE_BEFORE_TOOLTIP,
             )
             .clicked()
             {
-                action = Some(Action::AddBefore);
+                action = Some(Action::RemoveBefore(index));
             }
-        },
-    );
-    for (index, command) in controls.before_commands.iter().enumerate() {
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), icons::BUTTON_HEIGHT),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                field_label(ui, if index == 0 { "Run order" } else { "" });
-                let mut text = command.as_str();
-                ui.add(
-                    egui::TextEdit::singleline(&mut text)
-                        .desired_width(400.)
-                        .align(egui::Align2::LEFT_CENTER)
-                        .margin(egui::Margin::symmetric(4, 6))
-                        .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
-                )
-                .on_hover_text(command);
-                if icons::button(
-                    ui,
-                    !capturing,
-                    icons::CLEAR,
-                    "Remove run-before command",
-                    REMOVE_BEFORE_TOOLTIP,
-                )
-                .clicked()
-                {
-                    action = Some(Action::RemoveBefore(index));
-                }
-            },
-        );
+        });
     }
-    ui.allocate_ui_with_layout(
-        egui::vec2(ui.available_width(), icons::BUTTON_HEIGHT),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| {
-            field_label(ui, "Command");
-            ui.add_enabled(
-                !capturing,
-                egui::TextEdit::singleline(&mut controls.command)
-                    .desired_width(400.)
-                    .align(egui::Align2::LEFT_CENTER)
-                    .margin(egui::Margin::symmetric(4, 6))
-                    .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
-            )
+    action
+}
+
+fn show_command(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Option<Action> {
+    let mut action = None;
+    field_row(ui, |ui| {
+        field_label(ui, "Command");
+        ui.add_enabled(!capturing, field_edit(&mut controls.command, 400.))
             .on_hover_text(COMMAND_TOOLTIP)
             .on_disabled_hover_text(COMMAND_DISABLED_TOOLTIP);
-            if ui
-                .add_enabled(
-                    !capturing,
-                    egui::Button::new((icons::text(icons::RECORD), "Record")),
-                )
-                .on_hover_text(RECORD_TOOLTIP)
-                .on_disabled_hover_text(RECORD_DISABLED_TOOLTIP)
-                .clicked()
-            {
-                action = Some(Action::Record);
-            }
-            if ui
-                .add_enabled(
-                    capturing,
-                    egui::Button::new((icons::text(icons::STOP), "Stop")),
-                )
-                .on_hover_text(STOP_TOOLTIP)
-                .on_disabled_hover_text(STOP_DISABLED_TOOLTIP)
-                .clicked()
-            {
-                action = Some(Action::Stop);
-            }
-            if ui
-                .add_enabled(!capturing, egui::Button::new("Demo"))
-                .on_hover_text(DEMO_TOOLTIP)
-                .on_disabled_hover_text(DEMO_DISABLED_TOOLTIP)
-                .clicked()
-            {
-                action = Some(Action::Demo);
-            }
-        },
-    );
-    ui.allocate_ui_with_layout(
-        egui::vec2(ui.available_width(), icons::BUTTON_HEIGHT),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| {
-            field_label(ui, "Directory");
-            ui.add_enabled(
+        if ui
+            .add_enabled(
                 !capturing,
-                egui::TextEdit::singleline(&mut controls.cwd)
-                    .desired_width(300.)
-                    .align(egui::Align2::LEFT_CENTER)
-                    .margin(egui::Margin::symmetric(4, 6))
-                    .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
+                egui::Button::new((icons::text(icons::RECORD), "Record")),
             )
+            .on_hover_text(RECORD_TOOLTIP)
+            .on_disabled_hover_text(RECORD_DISABLED_TOOLTIP)
+            .clicked()
+        {
+            action = Some(Action::Record);
+        }
+        if ui
+            .add_enabled(
+                capturing,
+                egui::Button::new((icons::text(icons::STOP), "Stop")),
+            )
+            .on_hover_text(STOP_TOOLTIP)
+            .on_disabled_hover_text(STOP_DISABLED_TOOLTIP)
+            .clicked()
+        {
+            action = Some(Action::Stop);
+        }
+        if ui
+            .add_enabled(!capturing, egui::Button::new("Demo"))
+            .on_hover_text(DEMO_TOOLTIP)
+            .on_disabled_hover_text(DEMO_DISABLED_TOOLTIP)
+            .clicked()
+        {
+            action = Some(Action::Demo);
+        }
+    });
+    action
+}
+
+fn show_paths(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Option<Action> {
+    let mut action = None;
+    field_row(ui, |ui| {
+        field_label(ui, "Directory");
+        ui.add_enabled(!capturing, field_edit(&mut controls.cwd, 300.))
             .on_hover_text(DIRECTORY_TOOLTIP)
             .on_disabled_hover_text(DIRECTORY_DISABLED_TOOLTIP);
-            if icons::button(
-                ui,
-                !capturing,
-                icons::OPEN,
-                "Choose directory",
-                PICK_DIRECTORY_TOOLTIP,
-            )
-            .clicked()
-            {
-                action = Some(Action::PickDirectory);
-            }
-            ui.label("Recording");
-            ui.add(
-                egui::TextEdit::singleline(&mut controls.file_path)
-                    .desired_width(200.)
-                    .align(egui::Align2::LEFT_CENTER)
-                    .margin(egui::Margin::symmetric(4, 6))
-                    .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
-            )
+        if icons::button(
+            ui,
+            !capturing,
+            icons::OPEN,
+            "Choose directory",
+            PICK_DIRECTORY_TOOLTIP,
+        )
+        .clicked()
+        {
+            action = Some(Action::PickDirectory);
+        }
+        ui.label("Recording");
+        ui.add(field_edit(&mut controls.file_path, 200.))
             .on_hover_text(RECORDING_TOOLTIP);
-            if icons::button(ui, !capturing, icons::SAVE, "Save recording", SAVE_TOOLTIP).clicked()
-            {
-                if !controls.file_path.ends_with(".fall") {
-                    controls.file_path.push_str(".fall");
-                }
-                action = Some(Action::Save);
+        if icons::button(ui, !capturing, icons::SAVE, "Save recording", SAVE_TOOLTIP).clicked() {
+            if !controls.file_path.ends_with(".fall") {
+                controls.file_path.push_str(".fall");
             }
-            if icons::button(ui, !capturing, icons::OPEN, "Open recording", OPEN_TOOLTIP).clicked()
-            {
-                action = Some(Action::Open);
-            }
-        },
-    );
+            action = Some(Action::Save);
+        }
+        if icons::button(ui, !capturing, icons::OPEN, "Open recording", OPEN_TOOLTIP).clicked() {
+            action = Some(Action::Open);
+        }
+    });
+    action
+}
+
+fn show_status(ui: &mut egui::Ui, controls: &mut Controls, recording: &Recording) {
     ui.separator();
     ui.horizontal(|ui| {
         ui.strong(format_time(recording.duration_ns as f64))
@@ -273,7 +251,22 @@ pub fn show(
         ui.checkbox(&mut controls.show_output, "Output / diagnostics")
             .on_hover_text(OUTPUT_TOOLTIP);
     });
-    action
+}
+
+fn field_row(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), icons::BUTTON_HEIGHT),
+        egui::Layout::left_to_right(egui::Align::Center),
+        contents,
+    );
+}
+
+fn field_edit(text: &mut dyn egui::TextBuffer, width: f32) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(text)
+        .desired_width(width)
+        .align(egui::Align2::LEFT_CENTER)
+        .margin(egui::Margin::symmetric(4, 6))
+        .min_size(egui::vec2(0., icons::BUTTON_HEIGHT))
 }
 
 fn field_label(ui: &mut egui::Ui, label: &str) {

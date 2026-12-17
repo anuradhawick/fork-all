@@ -40,7 +40,7 @@ impl App {
             selected: Some(2),
             status: "Synthetic demo · record a command to begin".into(),
             output: String::new(),
-            show_files: true,
+            show_files: false,
         }
     }
 
@@ -51,18 +51,7 @@ impl App {
 
     fn handle_action(&mut self, action: Action) {
         match action {
-            Action::AddBefore => {
-                let command = self.controls.before_input.trim();
-                match shell_words::split(command) {
-                    Ok(args) if args.first().is_some_and(|program| !program.is_empty()) => {
-                        self.controls.before_commands.push(command.to_owned());
-                        self.controls.before_input.clear();
-                        self.status = "Run-before command added".into();
-                    }
-                    Ok(_) => self.status = "Enter a run-before command.".into(),
-                    Err(err) => self.status = format!("Invalid run-before command: {err}"),
-                }
-            }
+            Action::AddBefore => self.add_before(),
             Action::RemoveBefore(index) => {
                 self.controls.before_commands.remove(index);
             }
@@ -70,41 +59,62 @@ impl App {
                 Ok(args) => self.start(args),
                 Err(err) => self.status = err.to_string(),
             },
-            Action::Stop => {
-                if let Some((preparation, _)) = &self.preparation {
-                    preparation.stop();
-                    self.status = "Stopping run-before command…".into();
-                }
-                if let Some(capture) = &self.capture {
-                    capture.stop();
-                    self.status = "Stopping…".into();
-                }
-            }
-            Action::Demo => {
-                self.recording = Recording::demo();
-                self.status = "Synthetic demo".into();
-                self.selected = Some(2);
-                self.timeline.fit(self.recording.duration_ns);
-            }
-            Action::PickDirectory => {
-                if let Some(path) = rfd::FileDialog::new()
-                    .set_title("Choose working directory")
-                    .set_directory(&self.controls.cwd)
-                    .pick_folder()
-                {
-                    self.controls.cwd = path.display().to_string();
-                }
-            }
+            Action::Stop => self.stop(),
+            Action::Demo => self.load_demo(),
+            Action::PickDirectory => self.pick_directory(),
             Action::Save => self.save_recording(),
-            Action::Open => {
-                if let Some(path) = self
-                    .recording_dialog()
-                    .set_title("Open recording")
-                    .pick_file()
-                {
-                    self.open_recording(&path);
-                }
+            Action::Open => self.pick_recording(),
+        }
+    }
+
+    fn add_before(&mut self) {
+        let command = self.controls.before_input.trim();
+        match shell_words::split(command) {
+            Ok(args) if args.first().is_some_and(|program| !program.is_empty()) => {
+                self.controls.before_commands.push(command.to_owned());
+                self.controls.before_input.clear();
+                self.status = "Run-before command added".into();
             }
+            Ok(_) => self.status = "Enter a run-before command.".into(),
+            Err(err) => self.status = format!("Invalid run-before command: {err}"),
+        }
+    }
+
+    fn stop(&mut self) {
+        if let Some((preparation, _)) = &self.preparation {
+            preparation.stop();
+            self.status = "Stopping run-before command…".into();
+        }
+        if let Some(capture) = &self.capture {
+            capture.stop();
+            self.status = "Stopping…".into();
+        }
+    }
+
+    fn load_demo(&mut self) {
+        self.recording = Recording::demo();
+        self.status = "Synthetic demo".into();
+        self.selected = Some(2);
+        self.timeline.fit(self.recording.duration_ns);
+    }
+
+    fn pick_directory(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .set_title("Choose working directory")
+            .set_directory(&self.controls.cwd)
+            .pick_folder()
+        {
+            self.controls.cwd = path.display().to_string();
+        }
+    }
+
+    fn pick_recording(&mut self) {
+        if let Some(path) = self
+            .recording_dialog()
+            .set_title("Open recording")
+            .pick_file()
+        {
+            self.open_recording(&path);
         }
     }
 
@@ -211,6 +221,11 @@ impl App {
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
+        self.poll_preparation(ctx);
+        self.poll_capture(ctx);
+    }
+
+    fn poll_preparation(&mut self, ctx: &egui::Context) {
         let mut prepared = None;
         if let Some((preparation, _)) = &self.preparation {
             loop {
@@ -245,6 +260,9 @@ impl App {
                 }
             }
         }
+    }
+
+    fn poll_capture(&mut self, ctx: &egui::Context) {
         let mut finished = false;
         if let Some(capture) = &self.capture {
             for _ in 0..64 {
@@ -300,14 +318,8 @@ impl App {
             output.drain(..i);
         }
     }
-}
 
-impl eframe::App for App {
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.poll(ctx);
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn show_toolbar(&mut self, ui: &mut egui::Ui) {
         let action = egui::Panel::top("top")
             .resizable(false)
             .show(ui, |ui| {
@@ -323,6 +335,9 @@ impl eframe::App for App {
         if let Some(action) = action {
             self.handle_action(action);
         }
+    }
+
+    fn show_output(&self, ui: &mut egui::Ui) {
         if self.controls.show_output {
             egui::Panel::bottom("output")
                 .resizable(true)
@@ -339,6 +354,9 @@ impl eframe::App for App {
                         });
                 });
         }
+    }
+
+    fn show_inspector(&mut self, ui: &mut egui::Ui) {
         egui::Panel::right("inspector")
             .resizable(true)
             .default_size(315.)
@@ -346,9 +364,25 @@ impl eframe::App for App {
             .show(ui, |ui| {
                 inspector::show(ui, &self.recording, self.selected, &mut self.show_files)
             });
+    }
+
+    fn show_timeline(&mut self, ui: &mut egui::Ui) {
         egui::CentralPanel::default().show(ui, |ui| {
             self.timeline.show(ui, &self.recording, &mut self.selected);
         });
+    }
+}
+
+impl eframe::App for App {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll(ctx);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.show_toolbar(ui);
+        self.show_output(ui);
+        self.show_inspector(ui);
+        self.show_timeline(ui);
     }
 }
 

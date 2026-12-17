@@ -1,6 +1,8 @@
 use crate::{format::format_time, icons};
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
-use fork_all_core::model::Recording;
+use fork_all_core::model::{Process, Recording};
+
+const PROCESS_LABEL_WIDTH: f32 = 155.;
 
 const FILTER_TOOLTIP: &str = concat!(
     "Filter process rows by executable name, PID, or captured arguments. ",
@@ -64,7 +66,7 @@ impl Timeline {
     fn ruler(&self, ui: &mut egui::Ui) {
         let width = ui.available_width().max(100.);
         let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 30.), Sense::hover());
-        let label = 155.;
+        let label = PROCESS_LABEL_WIDTH;
         let timeline = Rect::from_min_max(Pos2::new(rect.left() + label, rect.top()), rect.max);
         let painter = ui.painter();
         painter.text(
@@ -101,6 +103,40 @@ impl Timeline {
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, recording: &Recording, selected: &mut Option<u64>) {
+        self.show_controls(ui, recording);
+        self.ruler(ui);
+        let ids = self.visible_ids(recording);
+        self.handle_scroll(ui);
+
+        let mut rows = TimelineRows {
+            recording,
+            selected: *selected,
+            filter_pid: None,
+            pan: 0.,
+            start: self.start_ns,
+            span: self.span_ns,
+        };
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show_rows(ui, 26., ids.len(), |ui, range| {
+                for index in range {
+                    rows.show_row(ui, index, ids[index]);
+                }
+            });
+        *selected = rows.selected;
+        if let Some(pid) = rows.filter_pid {
+            self.filter = pid.to_string();
+        }
+        if rows.pan != 0. {
+            self.start_ns = (self.start_ns + rows.pan).max(0.);
+            self.follow = false;
+        }
+        if ids.is_empty() {
+            ui.label("No matching processes. Start a recording or change the filter.");
+        }
+    }
+
+    fn show_controls(&mut self, ui: &mut egui::Ui, recording: &Recording) {
         ui.horizontal(|ui| {
             if icons::button(ui, true, icons::FIT, "Fit timeline", FIT_TOOLTIP).clicked() {
                 self.fit(recording.duration_ns);
@@ -145,7 +181,9 @@ impl Timeline {
             ui.checkbox(&mut self.show_threads, "Threads")
                 .on_hover_text(THREADS_TOOLTIP);
         });
-        self.ruler(ui);
+    }
+
+    fn visible_ids(&self, recording: &Recording) -> Vec<u64> {
         let query = self.filter.to_lowercase();
         let pid_filter = self.filter.trim().parse::<u32>().ok();
         let mut ids: Vec<u64> = recording
@@ -168,7 +206,11 @@ impl Timeline {
             .map(|p| p.id)
             .collect();
         ids.sort_by_key(|id| (recording.processes[id].start_ns, *id));
-        let label = 155.;
+        ids
+    }
+
+    fn handle_scroll(&mut self, ui: &mut egui::Ui) {
+        let label = PROCESS_LABEL_WIDTH;
         let viewport = ui.available_rect_before_wrap();
         if ui.rect_contains_pointer(viewport) {
             let (horizontal, zoom, pointer) = ui.input(|input| {
@@ -196,125 +238,6 @@ impl Timeline {
                 self.zoom(1. / zoom as f64, anchor as f64);
             }
         }
-        let mut selection = *selected;
-        let mut pan = 0.;
-        let start = self.start_ns;
-        let span = self.span_ns;
-        let end = recording.duration_ns;
-        let mut filter_pid: Option<u32> = None;
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show_rows(ui, 26., ids.len(), |ui, range| {
-                for index in range {
-                    let p = &recording.processes[&ids[index]];
-                    let (rect, response) = ui.allocate_exact_size(
-                        Vec2::new(ui.available_width().max(100.), 26.),
-                        Sense::click_and_drag(),
-                    );
-                    let painter = ui.painter_at(rect);
-                    if selection == Some(p.id) {
-                        painter.rect_filled(rect, 2., ui.visuals().selection.bg_fill);
-                    } else if index % 2 == 0 {
-                        painter.rect_filled(rect, 0., ui.visuals().faint_bg_color);
-                    }
-                    let mut depth = 0;
-                    let mut parent = p.parent;
-                    while let Some(id) = parent {
-                        depth += 1;
-                        if depth >= 5 {
-                            break;
-                        }
-                        parent = recording.processes.get(&id).and_then(|p| p.parent);
-                    }
-                    let left = rect.left() + 5. + depth as f32 * 9.;
-                    let text = format!("{}  {}", p.name(), p.pid);
-                    painter
-                        .with_clip_rect(Rect::from_min_max(
-                            rect.min,
-                            Pos2::new(rect.left() + label - 3., rect.bottom()),
-                        ))
-                        .text(
-                            Pos2::new(left, rect.center().y),
-                            Align2::LEFT_CENTER,
-                            text,
-                            FontId::proportional(12.),
-                            ui.visuals().text_color(),
-                        );
-                    let tr =
-                        Rect::from_min_max(Pos2::new(rect.left() + label, rect.top()), rect.max);
-                    let tp = painter.with_clip_rect(tr);
-                    let step = tick_step(span / 7.);
-                    let first = (start / step).ceil() * step;
-                    for n in 0..12 {
-                        let x = tr.left()
-                            + ((first + step * n as f64 - start) / span) as f32 * tr.width();
-                        if x > tr.right() {
-                            break;
-                        }
-                        tp.line_segment(
-                            [Pos2::new(x, tr.top()), Pos2::new(x, tr.bottom())],
-                            Stroke::new(
-                                0.5_f32,
-                                ui.visuals().weak_text_color().gamma_multiply(0.22),
-                            ),
-                        );
-                    }
-                    let x0 = tr.left() + ((p.start_ns as f64 - start) / span) as f32 * tr.width();
-                    let x1 = tr.left()
-                        + ((p.end_ns.unwrap_or(end) as f64 - start) / span) as f32 * tr.width();
-                    if x1 >= tr.left() && x0 <= tr.right() {
-                        let color = match p.exit.as_deref() {
-                            Some("0") => Color32::from_rgb(58, 154, 141),
-                            Some(_) => Color32::from_rgb(203, 100, 90),
-                            None => Color32::from_rgb(89, 140, 216),
-                        };
-                        let bar = Rect::from_min_max(
-                            Pos2::new(x0.max(tr.left()), rect.top() + 5.),
-                            Pos2::new(x1.max(x0 + 2.).min(tr.right()), rect.bottom() - 5.),
-                        );
-                        tp.rect_filled(bar, 3., color);
-                    }
-                    if response.clicked() {
-                        selection = Some(p.id);
-                    }
-                    response.context_menu(|ui| {
-                        if ui.button(format!("Filter by PID: {}", p.pid)).clicked() {
-                            filter_pid = Some(p.pid);
-                            ui.close();
-                        }
-                    });
-                    if response.dragged_by(egui::PointerButton::Primary) {
-                        let drag = response.drag_delta();
-
-                        pan -= drag.x as f64 / tr.width().max(1.) as f64 * span;
-
-                        ui.scroll_with_delta_animation(
-                            egui::vec2(0., drag.y),
-                            egui::style::ScrollAnimation::none(),
-                        );
-                    }
-                    if response.hovered() {
-                        response.on_hover_text(format!(
-                            "{} · PID {}\n{}\n{}",
-                            p.name(),
-                            p.pid,
-                            format_time(p.duration(end) as f64),
-                            ROW_TOOLTIP,
-                        ));
-                    }
-                }
-            });
-        if let Some(pid) = filter_pid {
-            self.filter = pid.to_string();
-        }
-        *selected = selection;
-        if pan != 0. {
-            self.start_ns = (self.start_ns + pan).max(0.);
-            self.follow = false;
-        }
-        if ids.is_empty() {
-            ui.label("No matching processes. Start a recording or change the filter.");
-        }
     }
 
     fn is_descendant(
@@ -337,6 +260,133 @@ impl Timeline {
         }
 
         false
+    }
+}
+
+struct TimelineRows<'a> {
+    recording: &'a Recording,
+    selected: Option<u64>,
+    filter_pid: Option<u32>,
+    pan: f64,
+    start: f64,
+    span: f64,
+}
+
+impl TimelineRows<'_> {
+    fn show_row(&mut self, ui: &mut egui::Ui, index: usize, id: u64) {
+        let p = &self.recording.processes[&id];
+        let (rect, response) = ui.allocate_exact_size(
+            Vec2::new(ui.available_width().max(100.), 26.),
+            Sense::click_and_drag(),
+        );
+        self.paint_row(ui, rect, p, index);
+        if response.clicked() {
+            self.selected = Some(p.id);
+        }
+        response.context_menu(|ui| {
+            if ui.button(format!("Filter by PID: {}", p.pid)).clicked() {
+                self.filter_pid = Some(p.pid);
+                ui.close();
+            }
+        });
+        if response.dragged_by(egui::PointerButton::Primary) {
+            let drag = response.drag_delta();
+
+            self.pan -=
+                drag.x as f64 / (rect.width() - PROCESS_LABEL_WIDTH).max(1.) as f64 * self.span;
+
+            ui.scroll_with_delta_animation(
+                egui::vec2(0., drag.y),
+                egui::style::ScrollAnimation::none(),
+            );
+        }
+        if response.hovered() {
+            response.on_hover_text(format!(
+                "{} · PID {}\n{}\n{}",
+                p.name(),
+                p.pid,
+                format_time(p.duration(self.recording.duration_ns) as f64),
+                ROW_TOOLTIP,
+            ));
+        }
+    }
+
+    fn paint_row(&self, ui: &egui::Ui, rect: Rect, p: &Process, index: usize) {
+        let painter = ui.painter_at(rect);
+        if self.selected == Some(p.id) {
+            painter.rect_filled(rect, 2., ui.visuals().selection.bg_fill);
+        } else if index.is_multiple_of(2) {
+            painter.rect_filled(rect, 0., ui.visuals().faint_bg_color);
+        }
+        self.paint_name(ui, rect, p);
+        let track = Rect::from_min_max(
+            Pos2::new(rect.left() + PROCESS_LABEL_WIDTH, rect.top()),
+            rect.max,
+        );
+        self.paint_grid(ui, track);
+        self.paint_bar(ui, track, p);
+    }
+
+    fn paint_name(&self, ui: &egui::Ui, rect: Rect, p: &Process) {
+        let mut depth = 0;
+        let mut parent = p.parent;
+        while let Some(id) = parent {
+            depth += 1;
+            if depth >= 5 {
+                break;
+            }
+            parent = self.recording.processes.get(&id).and_then(|p| p.parent);
+        }
+        let left = rect.left() + 5. + depth as f32 * 9.;
+        let text = format!("{}  {}", p.name(), p.pid);
+        ui.painter_at(rect)
+            .with_clip_rect(Rect::from_min_max(
+                rect.min,
+                Pos2::new(rect.left() + PROCESS_LABEL_WIDTH - 3., rect.bottom()),
+            ))
+            .text(
+                Pos2::new(left, rect.center().y),
+                Align2::LEFT_CENTER,
+                text,
+                FontId::proportional(12.),
+                ui.visuals().text_color(),
+            );
+    }
+
+    fn paint_grid(&self, ui: &egui::Ui, tr: Rect) {
+        let tp = ui.painter_at(tr);
+        let step = tick_step(self.span / 7.);
+        let first = (self.start / step).ceil() * step;
+        for n in 0..12 {
+            let x = tr.left()
+                + ((first + step * n as f64 - self.start) / self.span) as f32 * tr.width();
+            if x > tr.right() {
+                break;
+            }
+            tp.line_segment(
+                [Pos2::new(x, tr.top()), Pos2::new(x, tr.bottom())],
+                Stroke::new(0.5_f32, ui.visuals().weak_text_color().gamma_multiply(0.22)),
+            );
+        }
+    }
+
+    fn paint_bar(&self, ui: &egui::Ui, tr: Rect, p: &Process) {
+        let end = self.recording.duration_ns;
+        let x0 = tr.left() + ((p.start_ns as f64 - self.start) / self.span) as f32 * tr.width();
+        let x1 = tr.left()
+            + ((p.end_ns.unwrap_or(end) as f64 - self.start) / self.span) as f32 * tr.width();
+        if x1 >= tr.left() && x0 <= tr.right() {
+            let color = match p.exit.as_deref() {
+                Some("0") => Color32::from_rgb(58, 154, 141),
+                Some(_) => Color32::from_rgb(203, 100, 90),
+                None => Color32::from_rgb(89, 140, 216),
+            };
+            let bar = Rect::from_min_max(
+                Pos2::new(x0.max(tr.left()), tr.top() + 5.),
+                Pos2::new(x1.max(x0 + 2.).min(tr.right()), tr.bottom() - 5.),
+            );
+            ui.painter_at(tr).rect_filled(bar, 3., color);
+        }
     }
 }
 
