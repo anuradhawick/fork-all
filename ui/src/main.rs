@@ -507,11 +507,10 @@ impl eframe::App for App {
                 if ui
                     .add_enabled(self.capture.is_some(), egui::Button::new("■ Stop"))
                     .clicked()
+                    && let Some(c) = &self.capture
                 {
-                    if let Some(c) = &self.capture {
-                        c.stop();
-                        self.status = "Stopping…".into();
-                    }
+                    c.stop();
+                    self.status = "Stopping…".into();
                 }
                 if ui
                     .add_enabled(self.capture.is_none(), egui::Button::new("Demo"))
@@ -540,14 +539,12 @@ impl eframe::App for App {
                 if ui
                     .add_enabled(self.capture.is_none(), egui::Button::new("Open"))
                     .clicked()
-                {
-                    if let Some(path) = self
+                    && let Some(path) = self
                         .recording_dialog()
                         .set_title("Open recording")
                         .pick_file()
-                    {
-                        self.open_recording(&path);
-                    }
+                {
+                    self.open_recording(&path);
                 }
             });
             ui.separator();
@@ -665,10 +662,10 @@ fn main() -> eframe::Result<()> {
             .to_vec();
         app.command = shell_words::join(command.iter().map(String::as_str));
         app.start(command);
-    } else if args.first().map(String::as_str) == Some("open") {
-        if let Some(path) = args.get(1) {
-            app.open_recording(Path::new(path));
-        }
+    } else if args.first().map(String::as_str) == Some("open")
+        && let Some(path) = args.get(1)
+    {
+        app.open_recording(Path::new(path));
     }
     eframe::run_native(
         "Fork All",
