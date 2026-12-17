@@ -235,7 +235,8 @@ impl eframe::App for App {
                     egui::ScrollArea::vertical()
                         .stick_to_bottom(true)
                         .show(ui, |ui| {
-                            ui.monospace(&self.output);
+                            ui.monospace(&self.output)
+                                .on_hover_text("Combined command output. This output is bounded in memory and is not saved in the recording.");
                         });
                 });
         }

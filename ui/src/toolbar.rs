@@ -44,7 +44,8 @@ pub fn show(
         ui.heading("Fork All");
         ui.weak("BUILD PROFILER");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(status);
+            ui.label(status)
+                .on_hover_text("Current recording or file operation status. See Output / diagnostics for capture details.");
         });
     });
     ui.add_space(6.);
@@ -53,12 +54,16 @@ pub fn show(
         ui.add_enabled(
             !capturing,
             egui::TextEdit::singleline(&mut controls.command).desired_width(400.),
-        );
+        )
+        .on_hover_text("Command to profile. Arguments use shell-style quoting; use sh -c for pipelines or redirection.")
+        .on_disabled_hover_text("Stop the current recording before changing the command.");
         if ui
             .add_enabled(
                 !capturing,
                 egui::Button::new((icons::text(icons::RECORD), "Record")),
             )
+            .on_hover_text("Start recording this command and its descendant processes.")
+            .on_disabled_hover_text("A recording is already running.")
             .clicked()
         {
             action = Some(Action::Record);
@@ -68,12 +73,16 @@ pub fn show(
                 capturing,
                 egui::Button::new((icons::text(icons::STOP), "Stop")),
             )
+            .on_hover_text("Stop recording and terminate the original process group. Detached descendants may survive.")
+            .on_disabled_hover_text("No recording is running.")
             .clicked()
         {
             action = Some(Action::Stop);
         }
         if ui
             .add_enabled(!capturing, egui::Button::new("Demo"))
+            .on_hover_text("Load the bundled synthetic recording to explore the timeline.")
+            .on_disabled_hover_text("Stop the current recording before loading the demo.")
             .clicked()
         {
             action = Some(Action::Demo);
@@ -84,27 +93,44 @@ pub fn show(
         ui.add_enabled(
             !capturing,
             egui::TextEdit::singleline(&mut controls.cwd).desired_width(300.),
-        );
+        )
+        .on_hover_text("Working directory for the command being recorded.")
+        .on_disabled_hover_text("Stop the current recording before changing its working directory.");
         ui.label("Recording");
-        ui.add(egui::TextEdit::singleline(&mut controls.file_path).desired_width(200.));
-        if ui
-            .add_enabled(!capturing, egui::Button::new("Save"))
-            .clicked()
+        ui.add(egui::TextEdit::singleline(&mut controls.file_path).desired_width(200.))
+            .on_hover_text("Recording path used to initialize the Save and Open file pickers. Recordings use the .fall extension.");
+        if icons::button(
+            ui,
+            !capturing,
+            icons::SAVE,
+            "Save recording",
+            "Save recording — choose a .fall file. Available when capture has stopped.",
+        )
+        .clicked()
         {
             action = Some(Action::Save);
         }
-        if ui
-            .add_enabled(!capturing, egui::Button::new("Open"))
-            .clicked()
+        if icons::button(
+            ui,
+            !capturing,
+            icons::OPEN,
+            "Open recording",
+            "Open recording — choose a saved .fall file. Available when capture has stopped.",
+        )
+        .clicked()
         {
             action = Some(Action::Open);
         }
     });
     ui.separator();
     ui.horizontal(|ui| {
-        ui.strong(format_time(recording.duration_ns as f64));
+        ui.strong(format_time(recording.duration_ns as f64))
+            .on_hover_text(
+                "Elapsed time covered by captured events, including hidden or filtered tasks.",
+            );
         ui.separator();
-        ui.label(format!("{} tasks", recording.processes.len()));
+        ui.label(format!("{} tasks", recording.processes.len()))
+            .on_hover_text("Total captured tasks, including processes and threads.");
         ui.separator();
         ui.label(format!(
             "{} file events",
@@ -113,10 +139,15 @@ pub fn show(
                 .values()
                 .map(|p| p.files.len())
                 .sum::<usize>()
-        ));
+        ))
+        .on_hover_text("Total observed filesystem syscall events across all captured tasks.");
         ui.separator();
-        ui.weak(format!("Backend: {}", recording.backend));
-        ui.checkbox(&mut controls.show_output, "Output / diagnostics");
+        ui.weak(format!("Backend: {}", recording.backend))
+            .on_hover_text(
+                "Collector used for this recording. Synthetic means demonstration data.",
+            );
+        ui.checkbox(&mut controls.show_output, "Output / diagnostics")
+            .on_hover_text("Show captured command output, tracing warnings, and collector errors.");
     });
     action
 }

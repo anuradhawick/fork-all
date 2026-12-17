@@ -1,4 +1,4 @@
-use crate::format::format_time;
+use crate::{format::format_time, icons};
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use fork_all_core::model::Recording;
 
@@ -80,24 +80,51 @@ impl Timeline {
 
     pub fn show(&mut self, ui: &mut egui::Ui, recording: &Recording, selected: &mut Option<u64>) {
         ui.horizontal(|ui| {
-            if ui.button("Fit").clicked() {
+            if icons::button(
+                ui,
+                true,
+                icons::FIT,
+                "Fit timeline",
+                "Fit the entire recording into the timeline.",
+            )
+            .clicked()
+            {
                 self.fit(recording.duration_ns);
             }
-            if ui.button("−").clicked() {
+            if icons::button(
+                ui,
+                true,
+                icons::ZOOM_OUT,
+                "Zoom out",
+                "Zoom out to show more time. Also available with Ctrl + scroll.",
+            )
+            .clicked()
+            {
                 self.zoom(2., 0.5);
             }
-            if ui.button("+").clicked() {
+            if icons::button(
+                ui,
+                true,
+                icons::ZOOM_IN,
+                "Zoom in",
+                "Zoom in to see more detail. Also available with Ctrl + scroll.",
+            )
+            .clicked()
+            {
                 self.zoom(0.5, 0.5);
             }
-            ui.checkbox(&mut self.follow, "Follow live");
+            ui.checkbox(&mut self.follow, "Follow live")
+                .on_hover_text("Keep the whole recording in view as events arrive. Panning or zooming turns this off.");
             ui.separator();
             ui.label("Filter");
             ui.add(
                 egui::TextEdit::singleline(&mut self.filter)
                     .hint_text("name, PID, arguments")
                     .desired_width(160.),
-            );
-            ui.checkbox(&mut self.show_threads, "Threads");
+            )
+            .on_hover_text("Filter process rows by executable name, PID, or captured arguments. Clear to show all matching tasks.");
+            ui.checkbox(&mut self.show_threads, "Threads")
+                .on_hover_text("Include captured threads alongside processes in the timeline.");
         });
         self.ruler(ui);
         let query = self.filter.to_lowercase();
@@ -218,7 +245,7 @@ impl Timeline {
                             zoom = Some(((-delta as f64 * 0.006).exp(), a));
                         }
                         response.on_hover_text(format!(
-                            "{} · PID {}\n{}",
+                            "{} · PID {}\n{}\nClick to inspect · drag to pan · Ctrl + scroll to zoom",
                             p.name(),
                             p.pid,
                             format_time(p.duration(end) as f64)
