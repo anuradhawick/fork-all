@@ -120,7 +120,10 @@ impl Timeline {
             ui.add(
                 egui::TextEdit::singleline(&mut self.filter)
                     .hint_text("name, PID, arguments")
-                    .desired_width(160.),
+                    .desired_width(160.)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .margin(egui::Margin::symmetric(4, 6))
+                    .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
             )
             .on_hover_text("Filter process rows by executable name, PID, or captured arguments. Clear to show all matching tasks.");
             ui.checkbox(&mut self.show_threads, "Threads")

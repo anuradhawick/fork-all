@@ -1,5 +1,7 @@
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily, FontId, RichText};
 const FAMILY: &str = "Material Icons";
+pub const BUTTON_HEIGHT: f32 = 28.;
+
 pub const RECORD: char = '\u{e061}'; // fiber_manual_record
 pub const STOP: char = '\u{e047}';
 pub const FIT: char = '\u{ea10}'; // fit_screen
@@ -33,7 +35,7 @@ pub fn button(
 ) -> egui::Response {
     let response = ui.add_enabled(
         enabled,
-        egui::Button::new(text(icon)).min_size(egui::Vec2::splat(28.)),
+        egui::Button::new(text(icon)).min_size(egui::Vec2::splat(BUTTON_HEIGHT)),
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     response

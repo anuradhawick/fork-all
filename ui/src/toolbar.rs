@@ -53,7 +53,11 @@ pub fn show(
         ui.label("Command");
         ui.add_enabled(
             !capturing,
-            egui::TextEdit::singleline(&mut controls.command).desired_width(400.),
+            egui::TextEdit::singleline(&mut controls.command)
+                .desired_width(400.)
+                .align(egui::Align2::LEFT_CENTER)
+                .margin(egui::Margin::symmetric(4, 6))
+                .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
         )
         .on_hover_text("Command to profile. Arguments use shell-style quoting; use sh -c for pipelines or redirection.")
         .on_disabled_hover_text("Stop the current recording before changing the command.");
@@ -92,12 +96,22 @@ pub fn show(
         ui.label("Directory");
         ui.add_enabled(
             !capturing,
-            egui::TextEdit::singleline(&mut controls.cwd).desired_width(300.),
+            egui::TextEdit::singleline(&mut controls.cwd)
+                .desired_width(300.)
+                .align(egui::Align2::LEFT_CENTER)
+                .margin(egui::Margin::symmetric(4, 6))
+                .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
         )
         .on_hover_text("Working directory for the command being recorded.")
         .on_disabled_hover_text("Stop the current recording before changing its working directory.");
         ui.label("Recording");
-        ui.add(egui::TextEdit::singleline(&mut controls.file_path).desired_width(200.))
+        ui.add(
+            egui::TextEdit::singleline(&mut controls.file_path)
+                .desired_width(200.)
+                .align(egui::Align2::LEFT_CENTER)
+                .margin(egui::Margin::symmetric(4, 6))
+                .min_size(egui::vec2(0., icons::BUTTON_HEIGHT)),
+        )
             .on_hover_text("Recording path used to initialize the Save and Open file pickers. Recordings use the .fall extension.");
         if icons::button(
             ui,
