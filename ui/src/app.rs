@@ -33,14 +33,21 @@ pub struct App {
 
 impl App {
     pub fn new() -> Self {
+        let controls = Controls::default();
+        let recording = Recording::new(
+            controls.command.clone(),
+            controls.cwd.clone(),
+            "none".into(),
+        );
+
         Self {
-            recording: Recording::demo(),
+            recording,
+            controls,
             capture: None,
             preparation: None,
-            controls: Controls::default(),
             timeline: Timeline::default(),
-            selected: Some(2),
-            status: "Synthetic demo · record a command to begin".into(),
+            selected: None,
+            status: "Record a command or load an example to begin".into(),
             output: String::new(),
             show_files: false,
             theme: egui::ThemePreference::Dark,
@@ -71,7 +78,36 @@ impl App {
             Action::PickDirectory => self.pick_directory(),
             Action::Save => self.save_recording(),
             Action::Open => self.pick_recording(),
+            Action::LoadExample => self.load_example(),
+            Action::ClearAll => self.clear_all(),
         }
+    }
+
+    fn clear_all(&mut self) {
+        self.controls.clear_execution();
+        self.recording = Recording::new(
+            self.controls.command.clone(),
+            self.controls.cwd.clone(),
+            "none".into(),
+        );
+        self.timeline = Timeline::default();
+        self.selected = None;
+        self.output.clear();
+        self.show_files = false;
+        self.status = "Record a command or load an example to begin".into();
+    }
+
+    fn load_example(&mut self) {
+        self.controls.load_example();
+        self.recording = Recording::demo();
+        self.selected = Some(2);
+        self.output.clear();
+        self.show_files = false;
+
+        self.timeline = Timeline::default();
+        self.timeline.fit(self.recording.duration_ns);
+
+        self.status = "Synthetic example · no command has been executed".into();
     }
 
     fn add_before_command(&mut self) {

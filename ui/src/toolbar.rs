@@ -34,7 +34,9 @@ const ADD_BEFORE_TOOLTIP: &str = "Add the command to the run-before list.";
 const ADD_ENV_VAR_TOOLTIP: &str = "Add the KEY=VALUE to the list of environment variables to set.";
 const REMOVE_BEFORE_TOOLTIP: &str = "Remove this run-before command.";
 const REMOVE_ENV_VAR_TOOLTIP: &str = "Remove this environment variable.";
-
+const LOAD_EXAMPLE_TOOLTIP: &str = "Load a synthetic timeline and example execution settings. Replaces the current recording without running commands.";
+const CLEAR_ALL_TOOLTIP: &str =
+    "Clear the timeline, output, command, run-before commands, and environment variables.";
 const COMMAND_TOOLTIP: &str = concat!(
     "Command to profile. Arguments use shell-style quoting; ",
     "use sh -c for pipelines or redirection.",
@@ -62,14 +64,11 @@ pub struct Controls {
 impl Default for Controls {
     fn default() -> Self {
         Self {
-            command: "cargo build --release".into(),
+            command: String::new(),
             env_var_input: String::new(),
             before_command_input: String::new(),
-            before_commands: vec!["pwd".into(), "cargo --version".into()],
-            env_vars: vec![
-                ("DEBUG".into(), "1".into()),
-                ("RUST_BACKTRACE".into(), "1".into()),
-            ],
+            before_commands: Vec::new(),
+            env_vars: Vec::new(),
             cwd: std::env::current_dir()
                 .unwrap_or_else(|_| PathBuf::from("."))
                 .display()
@@ -77,6 +76,27 @@ impl Default for Controls {
             file_path: "build.fall".into(),
             show_output: false,
         }
+    }
+}
+
+impl Controls {
+    pub fn clear_execution(&mut self) {
+        self.command.clear();
+        self.before_commands.clear();
+        self.env_vars.clear();
+        self.before_command_input.clear();
+        self.env_var_input.clear();
+    }
+
+    pub fn load_example(&mut self) {
+        self.command = "cargo build --release".into();
+        self.before_commands = vec!["pwd".into(), "cargo --version".into()];
+        self.env_vars = vec![
+            ("DEBUG".into(), "1".into()),
+            ("RUST_BACKTRACE".into(), "1".into()),
+        ];
+        self.before_command_input.clear();
+        self.env_var_input.clear();
     }
 }
 
@@ -91,6 +111,8 @@ pub enum Action {
     PickDirectory,
     Save,
     Open,
+    LoadExample,
+    ClearAll,
 }
 
 pub fn show(
@@ -343,6 +365,23 @@ fn show_paths(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Op
         if icons::button(ui, !capturing, icons::OPEN, "Open recording", OPEN_TOOLTIP).clicked() {
             action = Some(Action::Open);
         }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if icons::button(ui, !capturing, icons::CLEAR_ALL, "Clear", CLEAR_ALL_TOOLTIP).clicked()
+            {
+                action = Some(Action::ClearAll);
+            }
+            if icons::button(
+                ui,
+                !capturing,
+                icons::EXAMPLE,
+                "Load example",
+                LOAD_EXAMPLE_TOOLTIP,
+            )
+            .clicked()
+            {
+                action = Some(Action::LoadExample);
+            }
+        });
     });
     action
 }

@@ -10,10 +10,12 @@ pub const ZOOM_IN: char = '\u{e8ff}';
 pub const SAVE: char = '\u{e161}';
 pub const OPEN: char = '\u{e2c8}'; // folder_open
 pub const CLEAR: char = '\u{e5cd}'; // close
+pub const CLEAR_ALL: char = '\u{e0b8}'; // clear_all
 pub const ADD: char = '\u{e145}'; // add
 pub const THEME_SYSTEM: char = '\u{e30a}'; // computer
 pub const THEME_LIGHT: char = '\u{e518}'; // light_mode
 pub const THEME_DARK: char = '\u{e51c}'; // dark_mode
+pub const EXAMPLE: char = '\u{ea4b}'; // science
 
 pub fn install(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
