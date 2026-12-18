@@ -24,6 +24,7 @@ pub fn show(
     selected: Option<u64>,
     show_files: &mut bool,
 ) {
+    ui.take_available_width();
     ui.heading("Process inspector");
     let Some(p) = selected.and_then(|id| recording.processes.get(&id)) else {
         ui.label("Select a process on the timeline.");
@@ -68,7 +69,8 @@ pub fn show(
                     ),
                 ] {
                     ui.weak(key).on_hover_text(tooltip);
-                    ui.label(value).on_hover_text(tooltip);
+                    ui.add(egui::Label::new(value).wrap())
+                        .on_hover_text(tooltip);
                     ui.end_row();
                 }
             });

@@ -231,7 +231,7 @@ fn show_paths(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Op
             action = Some(Action::PickDirectory);
         }
         ui.label("Recording");
-        ui.add(field_edit(&mut controls.file_path, 200.))
+        ui.add(field_edit(&mut controls.file_path, 400.))
             .on_hover_text(RECORDING_TOOLTIP);
         if icons::button(ui, !capturing, icons::SAVE, "Save recording", SAVE_TOOLTIP).clicked() {
             if !controls.file_path.ends_with(".fall") {
