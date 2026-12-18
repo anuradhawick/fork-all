@@ -54,9 +54,13 @@ impl App {
 
     fn handle_action(&mut self, action: Action) {
         match action {
-            Action::AddBefore => self.add_before(),
-            Action::RemoveBefore(index) => {
+            Action::AddBeforeCommand => self.add_before_command(),
+            Action::RemoveBeforeCommand(index) => {
                 self.controls.before_commands.remove(index);
+            }
+            Action::AddEnvVar => self.add_env_var(),
+            Action::RemoveEnvVar(index) => {
+                self.controls.env_vars.remove(index);
             }
             Action::Record => match shell_words::split(&self.controls.command) {
                 Ok(args) => self.start(args),
@@ -70,17 +74,40 @@ impl App {
         }
     }
 
-    fn add_before(&mut self) {
-        let command = self.controls.before_input.trim();
+    fn add_before_command(&mut self) {
+        let command = self.controls.before_command_input.trim();
         match shell_words::split(command) {
             Ok(args) if args.first().is_some_and(|program| !program.is_empty()) => {
                 self.controls.before_commands.push(command.to_owned());
-                self.controls.before_input.clear();
+                self.controls.before_command_input.clear();
                 self.status = "Run-before command added".into();
             }
             Ok(_) => self.status = "Enter a run-before command.".into(),
             Err(err) => self.status = format!("Invalid run-before command: {err}"),
         }
+    }
+
+    fn add_env_var(&mut self) {
+        let Some((key, value)) = self.controls.env_var_input.split_once('=') else {
+            self.status = "Enter an environment variable as NAME=value.".into();
+            return;
+        };
+
+        let key = key.trim();
+        if let Some((_, existing_value)) = self
+            .controls
+            .env_vars
+            .iter_mut()
+            .find(|(name, _)| name == key)
+        {
+            *existing_value = value.to_owned();
+        } else {
+            self.controls
+                .env_vars
+                .push((key.to_owned(), value.to_owned()));
+        }
+
+        self.controls.env_var_input.clear();
     }
 
     fn stop(&mut self) {
@@ -161,7 +188,7 @@ impl App {
                 self.controls.command = r.command.clone();
                 self.controls.cwd = r.initial_cwd.clone();
                 self.controls.before_commands = r.before_commands.clone();
-                self.controls.before_input.clear();
+                self.controls.before_command_input.clear();
                 self.recording = r;
                 self.controls.file_path = path.display().to_string();
                 self.selected = None;

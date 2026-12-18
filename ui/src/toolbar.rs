@@ -28,8 +28,12 @@ const OUTPUT_TOOLTIP: &str =
     "Show captured command output, tracing warnings, and collector errors.";
 const BEFORE_TOOLTIP: &str =
     "Run this command in the working directory before profiling. Commands run in order.";
+const ENV_VAR_TOOLTIP: &str =
+    "This will be set as an environment variable for the executed binary.";
 const ADD_BEFORE_TOOLTIP: &str = "Add the command to the run-before list.";
+const ADD_ENV_VAR_TOOLTIP: &str = "Add the KEY=VALUE to the list of environment variables to set.";
 const REMOVE_BEFORE_TOOLTIP: &str = "Remove this run-before command.";
+const REMOVE_ENV_VAR_TOOLTIP: &str = "Remove this environment variable.";
 
 const COMMAND_TOOLTIP: &str = concat!(
     "Command to profile. Arguments use shell-style quoting; ",
@@ -46,8 +50,10 @@ const RECORDING_TOOLTIP: &str = concat!(
 
 pub struct Controls {
     pub command: String,
-    pub before_input: String,
+    pub env_var_input: String,
+    pub before_command_input: String,
     pub before_commands: Vec<String>,
+    pub env_vars: Vec<(String, String)>,
     pub cwd: String,
     pub file_path: String,
     pub show_output: bool,
@@ -57,8 +63,13 @@ impl Default for Controls {
     fn default() -> Self {
         Self {
             command: "cargo build --release".into(),
-            before_input: String::new(),
-            before_commands: Vec::new(),
+            env_var_input: String::new(),
+            before_command_input: String::new(),
+            before_commands: vec!["pwd".into(), "cargo --version".into()],
+            env_vars: vec![
+                ("DEBUG".into(), "1".into()),
+                ("RUST_BACKTRACE".into(), "1".into()),
+            ],
             cwd: std::env::current_dir()
                 .unwrap_or_else(|_| PathBuf::from("."))
                 .display()
@@ -70,8 +81,10 @@ impl Default for Controls {
 }
 
 pub enum Action {
-    AddBefore,
-    RemoveBefore(usize),
+    AddBeforeCommand,
+    RemoveBeforeCommand(usize),
+    AddEnvVar,
+    RemoveEnvVar(usize),
     Record,
     Stop,
     Demo,
@@ -91,13 +104,15 @@ pub fn show(
     show_header(ui, status, theme);
     ui.add_space(6.);
 
-    let before_action = show_run_before(ui, controls, capturing);
+    let pre_action = show_pre_configs(ui, controls, capturing);
+    ui.separator();
     let command_action = show_command(ui, controls, capturing);
+    ui.separator();
     let paths_action = show_paths(ui, controls, capturing);
 
     show_status(ui, controls, recording);
 
-    before_action.or(command_action).or(paths_action)
+    pre_action.or(command_action).or(paths_action)
 }
 
 fn show_header(ui: &mut egui::Ui, status: &str, theme: &mut egui::ThemePreference) {
@@ -128,33 +143,113 @@ fn show_header(ui: &mut egui::Ui, status: &str, theme: &mut egui::ThemePreferenc
     );
 }
 
-fn show_run_before(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Option<Action> {
+fn show_pre_configs(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Option<Action> {
+    let painter = ui.painter().clone();
+    let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+    ui.columns(2, |columns| {
+        let env_action = show_env_vars(&mut columns[0], controls, capturing);
+        let before_action = show_before_commands(&mut columns[1], controls, capturing);
+        let left = columns[0].min_rect();
+        let right = columns[1].min_rect();
+        let divider_x = (columns[0].max_rect().right() + columns[1].max_rect().left()) / 2.;
+        painter.vline(
+            divider_x,
+            left.top().min(right.top())..=left.bottom().max(right.bottom()),
+            stroke,
+        );
+        env_action.or(before_action)
+    })
+}
+
+fn show_env_vars(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Option<Action> {
     let mut action = None;
+    let width = execution_field_width(ui);
+    field_row(ui, |ui| {
+        field_label(ui, "Env variables");
+        let input = ui.add_enabled(!capturing, field_edit(&mut controls.env_var_input, width));
+        if input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !capturing {
+            action = Some(Action::AddEnvVar);
+        }
+        input.on_hover_text(ENV_VAR_TOOLTIP);
+        if icons::button(
+            ui,
+            !capturing && !controls.env_var_input.trim().is_empty(),
+            icons::ADD,
+            "Add environment variable",
+            ADD_ENV_VAR_TOOLTIP,
+        )
+        .clicked()
+        {
+            action = Some(Action::AddEnvVar);
+        }
+    });
+    for (index, (key, value)) in controls.env_vars.iter().enumerate() {
+        field_row(ui, |ui| {
+            field_label(ui, if index == 0 { "Env vars" } else { "" });
+            let mut key = key.as_str();
+            let mut eq = "=";
+            let mut value = value.as_str();
+
+            ui.scope(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.;
+
+                ui.add(field_edit(&mut key, (width - 24.).max(0.) * 0.4))
+                    .on_hover_text(key);
+                ui.add(field_edit(&mut eq, 24.));
+                ui.add(field_edit(&mut value, (width - 24.).max(0.) * 0.6))
+                    .on_hover_text(value);
+            });
+
+            if icons::button(
+                ui,
+                !capturing,
+                icons::CLEAR,
+                "Remove environment variable",
+                REMOVE_ENV_VAR_TOOLTIP,
+            )
+            .clicked()
+            {
+                action = Some(Action::RemoveEnvVar(index));
+            }
+        });
+    }
+    action
+}
+
+fn show_before_commands(
+    ui: &mut egui::Ui,
+    controls: &mut Controls,
+    capturing: bool,
+) -> Option<Action> {
+    let mut action = None;
+    let width = execution_field_width(ui);
     field_row(ui, |ui| {
         field_label(ui, "Run before");
-        let input = ui.add_enabled(!capturing, field_edit(&mut controls.before_input, 400.));
+        let input = ui.add_enabled(
+            !capturing,
+            field_edit(&mut controls.before_command_input, width),
+        );
         if input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !capturing {
-            action = Some(Action::AddBefore);
+            action = Some(Action::AddBeforeCommand);
         }
         input.on_hover_text(BEFORE_TOOLTIP);
         if icons::button(
             ui,
-            !capturing && !controls.before_input.trim().is_empty(),
+            !capturing && !controls.before_command_input.trim().is_empty(),
             icons::ADD,
             "Add run-before command",
             ADD_BEFORE_TOOLTIP,
         )
         .clicked()
         {
-            action = Some(Action::AddBefore);
+            action = Some(Action::AddBeforeCommand);
         }
     });
-
     for (index, command) in controls.before_commands.iter().enumerate() {
         field_row(ui, |ui| {
             field_label(ui, if index == 0 { "Run order" } else { "" });
             let mut text = command.as_str();
-            ui.add(field_edit(&mut text, 400.)).on_hover_text(command);
+            ui.add(field_edit(&mut text, width)).on_hover_text(command);
             if icons::button(
                 ui,
                 !capturing,
@@ -164,11 +259,17 @@ fn show_run_before(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) 
             )
             .clicked()
             {
-                action = Some(Action::RemoveBefore(index));
+                action = Some(Action::RemoveBeforeCommand(index));
             }
         });
     }
     action
+}
+
+fn execution_field_width(ui: &egui::Ui) -> f32 {
+    // TextEdit desired_width includes its padding; reserve only the surrounding widgets.
+    (ui.available_width() - 85. - icons::button_width(ui) - ui.spacing().item_spacing.x * 2.)
+        .max(0.)
 }
 
 fn show_command(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Option<Action> {
@@ -336,4 +437,56 @@ fn field_label(ui: &mut egui::Ui, label: &str) {
             ui.label(label);
         },
     );
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn execution_columns_fit() {
+        for width in [800., 1280., 1920.] {
+            let ctx = egui::Context::default();
+            let mut controls = Controls::default();
+            icons::install(&ctx);
+            for _ in 0..2 {
+                ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 900.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        egui::Panel::top("test_toolbar").show(ui, |ui| {
+                            let mut theme = egui::ThemePreference::Dark;
+                            show_header(
+                                ui,
+                                "Synthetic demo · record a command to begin",
+                                &mut theme,
+                            );
+                            ui.columns(2, |columns| {
+                                for (index, column) in columns.iter_mut().enumerate() {
+                                    let bounds = column.max_rect();
+                                    if index == 0 {
+                                        show_env_vars(column, &mut controls, false);
+                                    } else {
+                                        show_before_commands(column, &mut controls, false);
+                                    }
+                                    assert!(
+                                        column.min_rect().right() <= bounds.right() + 1.
+                                            && column.min_rect().right() <= width + 1.,
+                                        "window {width}, column {index}: {:?} exceeds {bounds:?}",
+                                        column.min_rect()
+                                    );
+                                }
+                            });
+                        });
+                    },
+                )
+                .drop_without_applying_deltas();
+            }
+        }
+    }
 }

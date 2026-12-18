@@ -31,6 +31,12 @@ pub fn text(icon: char) -> RichText {
     RichText::new(icon.to_string()).font(FontId::new(18., FontFamily::Name(FAMILY.into())))
 }
 
+pub fn button_width(ui: &egui::Ui) -> f32 {
+    let font = FontId::new(18., FontFamily::Name(FAMILY.into()));
+    let glyph_width = ui.fonts_mut(|fonts| fonts.glyph_width(&font, ADD));
+    (glyph_width + 2. * ui.spacing().button_padding.x).max(BUTTON_HEIGHT)
+}
+
 pub fn button(
     ui: &mut egui::Ui,
     enabled: bool,
