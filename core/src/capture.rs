@@ -23,7 +23,7 @@ pub enum Message {
 }
 
 pub trait CaptureBackend {
-    fn start(&self, args: Vec<String>, cwd: PathBuf) -> Capture;
+    fn start(&self, args: Vec<String>, env_vars: Vec<(String, String)>, cwd: PathBuf) -> Capture;
 }
 
 pub struct StraceBackend;
@@ -46,12 +46,12 @@ impl Drop for Capture {
 }
 
 impl CaptureBackend for StraceBackend {
-    fn start(&self, args: Vec<String>, cwd: PathBuf) -> Capture {
+    fn start(&self, args: Vec<String>, env_vars: Vec<(String, String)>, cwd: PathBuf) -> Capture {
         let (tx, messages) = mpsc::sync_channel(128);
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = stop.clone();
         thread::spawn(move || {
-            if let Err(err) = run(args, cwd, &worker_stop, &tx) {
+            if let Err(err) = run(args, env_vars, cwd, &worker_stop, &tx) {
                 let _ = tx.send(Message::Finished {
                     success: false,
                     diagnostics: vec![err.to_string()],
@@ -81,6 +81,7 @@ fn output<R: Read + Send + 'static>(reader: R, tx: SyncSender<Message>, label: &
 
 fn run(
     args: Vec<String>,
+    env_vars: Vec<(String, String)>,
     cwd: PathBuf,
     stop: &AtomicBool,
     tx: &SyncSender<Message>,
@@ -105,6 +106,7 @@ fn run(
         .arg("--")
         .args(args)
         .current_dir(cwd)
+        .envs(env_vars.iter().map(|(key, value)| (key, value)))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

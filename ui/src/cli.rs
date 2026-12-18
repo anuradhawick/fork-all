@@ -72,7 +72,7 @@ fn capture(output: PathBuf, command: Vec<String>) -> i32 {
         cwd.display().to_string(),
         "strace".into(),
     );
-    let capture = StraceBackend.start(command, cwd);
+    let capture = StraceBackend.start(command, vec![], cwd);
     let mut success = false;
     while let Ok(message) = capture.messages.recv() {
         match message {

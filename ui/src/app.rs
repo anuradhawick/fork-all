@@ -228,7 +228,11 @@ impl App {
         };
         self.output.clear();
         if !commands.is_empty() {
-            let preparation = Preparation::start(commands, PathBuf::from(&self.controls.cwd));
+            let preparation = Preparation::start(
+                commands,
+                self.controls.env_vars.clone(),
+                PathBuf::from(&self.controls.cwd),
+            );
             self.preparation = Some((preparation, args));
             self.status = "Running before commands…".into();
             return;
@@ -243,7 +247,11 @@ impl App {
             "strace".into(),
         );
         self.recording.before_commands = self.controls.before_commands.clone();
-        self.capture = Some(StraceBackend.start(args, PathBuf::from(&self.controls.cwd)));
+        self.capture = Some(StraceBackend.start(
+            args,
+            self.controls.env_vars.clone(),
+            PathBuf::from(&self.controls.cwd),
+        ));
         self.selected = None;
         self.timeline.follow = true;
         self.timeline.fit(self.recording.duration_ns);

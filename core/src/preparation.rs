@@ -23,12 +23,16 @@ pub struct Preparation {
 }
 
 impl Preparation {
-    pub fn start(commands: Vec<Vec<String>>, cwd: PathBuf) -> Self {
+    pub fn start(
+        commands: Vec<Vec<String>>,
+        env_vars: Vec<(String, String)>,
+        cwd: PathBuf,
+    ) -> Self {
         let (tx, messages) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = stop.clone();
         thread::spawn(move || {
-            let result = run(commands, cwd, &worker_stop, &tx);
+            let result = run(commands, env_vars, cwd, &worker_stop, &tx);
             let _ = tx.send(Message::Finished(result));
         });
         Self { messages, stop }
@@ -51,6 +55,7 @@ impl Drop for Preparation {
 
 fn run(
     commands: Vec<Vec<String>>,
+    env_vars: Vec<(String, String)>,
     cwd: PathBuf,
     stop: &AtomicBool,
     tx: &Sender<Message>,
@@ -69,6 +74,7 @@ fn run(
         let _ = tx.send(Message::Output(format!("[run before] {display}\n")));
         let mut child = Command::new(program)
             .args(arguments)
+            .envs(env_vars.iter().map(|(key, value)| (key, value)))
             .current_dir(&cwd)
             .stdin(Stdio::null())
             .stdout(Stdio::from(output.try_clone().map_err(|e| e.to_string())?))
