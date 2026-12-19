@@ -20,7 +20,7 @@ impl App {
         }
     }
 
-    pub fn record(&mut self, args: Vec<String>) {
+    pub fn record(&mut self, args: &[String]) {
         self.model.record(args);
     }
 

@@ -1,7 +1,7 @@
 use std::{
     io::{Read, Seek, SeekFrom},
     os::unix::process::CommandExt,
-    path::PathBuf,
+    path::Path,
     process::{Command, Stdio},
     sync::{
         Arc,
@@ -23,16 +23,26 @@ pub struct Preparation {
 }
 
 impl Preparation {
-    pub fn start(
-        commands: Vec<Vec<String>>,
-        env_vars: Vec<(String, String)>,
-        cwd: PathBuf,
-    ) -> Self {
+    pub fn start(commands: &[Vec<String>], env_vars: &[(String, String)], cwd: &Path) -> Self {
+        let commands = commands
+            .iter()
+            .map(|args| {
+                let (program, arguments) = args.split_first().ok_or("Empty run-before command")?;
+                let mut command = Command::new(program);
+                command
+                    .args(arguments)
+                    .envs(env_vars.iter().map(|(key, value)| (key, value)))
+                    .current_dir(cwd)
+                    .stdin(Stdio::null())
+                    .process_group(0);
+                Ok(command)
+            })
+            .collect::<Result<Vec<_>, String>>();
         let (tx, messages) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = stop.clone();
         thread::spawn(move || {
-            let result = run(commands, env_vars, cwd, &worker_stop, &tx);
+            let result = commands.and_then(|mut commands| run(&mut commands, &worker_stop, &tx));
             let _ = tx.send(Message::Finished(result));
         });
         Self { messages, stop }
@@ -53,33 +63,23 @@ impl Drop for Preparation {
     }
 }
 
-fn run(
-    commands: Vec<Vec<String>>,
-    env_vars: Vec<(String, String)>,
-    cwd: PathBuf,
-    stop: &AtomicBool,
-    tx: &Sender<Message>,
-) -> Result<(), String> {
-    for args in commands {
+fn run(commands: &mut [Command], stop: &AtomicBool, tx: &Sender<Message>) -> Result<(), String> {
+    for command in commands {
         if stop.load(Ordering::Relaxed) {
             return Err("Run before cancelled".into());
         }
-        let display = shell_words::join(args.iter().map(String::as_str));
-        let Some((program, arguments)) = args.split_first() else {
-            return Err("Empty run-before command".into());
-        };
+        let display = shell_words::join(
+            std::iter::once(command.get_program())
+                .chain(command.get_args())
+                .map(|arg| arg.to_string_lossy()),
+        );
         // A temporary file avoids blocking on full stdout/stderr pipes.
         let mut output = tempfile::tempfile().map_err(|e| e.to_string())?;
         let stderr = output.try_clone().map_err(|e| e.to_string())?;
         let _ = tx.send(Message::Output(format!("[run before] {display}\n")));
-        let mut child = Command::new(program)
-            .args(arguments)
-            .envs(env_vars.iter().map(|(key, value)| (key, value)))
-            .current_dir(&cwd)
-            .stdin(Stdio::null())
+        let mut child = command
             .stdout(Stdio::from(output.try_clone().map_err(|e| e.to_string())?))
             .stderr(Stdio::from(stderr))
-            .process_group(0)
             .spawn()
             .map_err(|e| format!("Could not run {display}: {e}"))?;
         let status = loop {

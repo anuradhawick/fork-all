@@ -22,22 +22,12 @@ pub(crate) struct Model {
     preparation: Option<(Preparation, Vec<String>)>,
 }
 
+#[derive(Default)]
 pub(crate) struct UiState {
     pub(crate) selected: Option<u64>,
     pub(crate) timeline: TimelineState,
     pub(crate) show_files: bool,
     pub(crate) show_output: bool,
-}
-
-impl Default for UiState {
-    fn default() -> Self {
-        Self {
-            selected: None,
-            timeline: TimelineState::default(),
-            show_files: false,
-            show_output: false,
-        }
-    }
 }
 
 impl Model {

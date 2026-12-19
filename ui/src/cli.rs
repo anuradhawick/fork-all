@@ -7,7 +7,7 @@ use fork_all_core::{
     capture::{CaptureBackend, Message, StraceBackend},
     model::{ExecutionSettings, Recording},
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
 #[command(
@@ -45,7 +45,7 @@ pub fn run() -> eframe::Result<()> {
         None => App::new(),
         Some(Command::Record { command }) => {
             let mut app = App::new();
-            app.record(command);
+            app.record(&command);
             app
         }
         Some(Command::Open { file }) => {
@@ -53,7 +53,9 @@ pub fn run() -> eframe::Result<()> {
             app.open_recording(&file);
             app
         }
-        Some(Command::Capture { output, command }) => std::process::exit(capture(output, command)),
+        Some(Command::Capture { output, command }) => {
+            std::process::exit(capture(&output, &command))
+        }
         Some(Command::InstallDesktop) => {
             if let Err(err) = desktop::install() {
                 eprintln!("Desktop installation failed: {err}");
@@ -65,7 +67,7 @@ pub fn run() -> eframe::Result<()> {
     app::run(app)
 }
 
-fn capture(output: PathBuf, command: Vec<String>) -> i32 {
+fn capture(output: &Path, command: &[String]) -> i32 {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let mut recording = Recording::new(
         ExecutionSettings {
@@ -75,7 +77,7 @@ fn capture(output: PathBuf, command: Vec<String>) -> i32 {
         },
         "strace".into(),
     );
-    let capture = StraceBackend.start(command, vec![], cwd);
+    let capture = StraceBackend.start(command, &[], &cwd);
     let mut success = false;
     while let Ok(message) = capture.messages.recv() {
         match message {
@@ -99,7 +101,7 @@ fn capture(output: PathBuf, command: Vec<String>) -> i32 {
     for note in &recording.diagnostics {
         eprintln!("{note}");
     }
-    if let Err(err) = recording.save(&output) {
+    if let Err(err) = recording.save(output) {
         eprintln!("Save failed: {err}");
         return 2;
     }

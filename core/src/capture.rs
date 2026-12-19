@@ -2,7 +2,7 @@ use crate::{model::Event, parser::Parser};
 use std::os::unix::process::CommandExt;
 use std::{
     io::{BufRead, BufReader, Read},
-    path::PathBuf,
+    path::Path,
     process::{Command, Stdio},
     sync::{
         Arc,
@@ -23,7 +23,7 @@ pub enum Message {
 }
 
 pub trait CaptureBackend {
-    fn start(&self, args: Vec<String>, env_vars: Vec<(String, String)>, cwd: PathBuf) -> Capture;
+    fn start(&self, args: &[String], env_vars: &[(String, String)], cwd: &Path) -> Capture;
 }
 
 pub struct StraceBackend;
@@ -46,12 +46,14 @@ impl Drop for Capture {
 }
 
 impl CaptureBackend for StraceBackend {
-    fn start(&self, args: Vec<String>, env_vars: Vec<(String, String)>, cwd: PathBuf) -> Capture {
+    fn start(&self, args: &[String], env_vars: &[(String, String)], cwd: &Path) -> Capture {
         let (tx, messages) = mpsc::sync_channel(128);
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = stop.clone();
+        let command = prepare_command(args, env_vars, cwd);
         thread::spawn(move || {
-            if let Err(err) = run(args, env_vars, cwd, &worker_stop, &tx) {
+            let result = command.and_then(|(command, temp)| run(command, temp, &worker_stop, &tx));
+            if let Err(err) = result {
                 let _ = tx.send(Message::Finished {
                     success: false,
                     diagnostics: vec![err.to_string()],
@@ -79,18 +81,17 @@ fn output<R: Read + Send + 'static>(reader: R, tx: SyncSender<Message>, label: &
     });
 }
 
-fn run(
-    args: Vec<String>,
-    env_vars: Vec<(String, String)>,
-    cwd: PathBuf,
-    stop: &AtomicBool,
-    tx: &SyncSender<Message>,
-) -> std::io::Result<()> {
+fn prepare_command(
+    args: &[String],
+    env_vars: &[(String, String)],
+    cwd: &Path,
+) -> std::io::Result<(Command, tempfile::NamedTempFile)> {
     if args.is_empty() {
         return Err(std::io::Error::other("empty command"));
     }
     let temp = tempfile::NamedTempFile::new()?;
-    let mut child = Command::new("strace")
+    let mut command = Command::new("strace");
+    command
         .args([
             "-f",
             "-ttt",
@@ -110,13 +111,21 @@ fn run(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .process_group(0)
-        .spawn()
-        .map_err(|e| {
-            std::io::Error::other(format!(
-                "unable to start strace: {e}; install strace and check ptrace permissions"
-            ))
-        })?;
+        .process_group(0);
+    Ok((command, temp))
+}
+
+fn run(
+    mut command: Command,
+    temp: tempfile::NamedTempFile,
+    stop: &AtomicBool,
+    tx: &SyncSender<Message>,
+) -> std::io::Result<()> {
+    let mut child = command.spawn().map_err(|e| {
+        std::io::Error::other(format!(
+            "unable to start strace: {e}; install strace and check ptrace permissions"
+        ))
+    })?;
     if let Some(stdout) = child.stdout.take() {
         output(stdout, tx.clone(), "");
     }

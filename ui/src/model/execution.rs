@@ -3,7 +3,7 @@ use fork_all_core::{
     model::Recording,
     preparation::{self, Preparation},
 };
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::Model;
 
@@ -13,12 +13,12 @@ impl Model {
             return;
         }
         match shell_words::split(&self.controls.execution.command) {
-            Ok(args) => self.start(args),
+            Ok(args) => self.start(&args),
             Err(err) => self.status = err.to_string(),
         }
     }
 
-    pub(crate) fn record(&mut self, args: Vec<String>) {
+    pub(crate) fn record(&mut self, args: &[String]) {
         if self.is_busy() {
             return;
         }
@@ -26,7 +26,7 @@ impl Model {
         self.start(args);
     }
 
-    fn start(&mut self, args: Vec<String>) {
+    fn start(&mut self, args: &[String]) {
         if self.is_busy() {
             return;
         }
@@ -55,23 +55,23 @@ impl Model {
         self.output.clear();
         if !commands.is_empty() {
             let preparation = Preparation::start(
-                commands,
-                self.controls.execution.env_vars.clone(),
-                PathBuf::from(&self.controls.execution.cwd),
+                &commands,
+                &self.controls.execution.env_vars,
+                Path::new(&self.controls.execution.cwd),
             );
-            self.preparation = Some((preparation, args));
+            self.preparation = Some((preparation, args.to_vec()));
             self.status = "Running before commands…".into();
             return;
         }
         self.start_capture(args);
     }
 
-    fn start_capture(&mut self, args: Vec<String>) {
+    fn start_capture(&mut self, args: &[String]) {
         self.recording = Recording::new(self.controls.execution.clone(), "strace".into());
         self.capture = Some(StraceBackend.start(
             args,
-            self.recording.execution.env_vars.clone(),
-            PathBuf::from(&self.recording.execution.cwd),
+            &self.recording.execution.env_vars,
+            Path::new(&self.recording.execution.cwd),
         ));
         self.ui.selected = None;
         self.ui.timeline.follow = true;
@@ -122,10 +122,10 @@ impl Model {
         if let Some(result) = prepared {
             let (_, args) = self.preparation.take().unwrap();
             match result {
-                Ok(()) => self.start_capture(args),
+                Ok(()) => self.start_capture(&args),
                 Err(err) => {
-                    self.status = err.clone();
                     Self::append_output(&mut self.output, &format!("{err}\n"));
+                    self.status = err;
                 }
             }
         }
