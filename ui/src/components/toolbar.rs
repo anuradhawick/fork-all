@@ -236,7 +236,7 @@ fn show_command(ui: &mut egui::Ui, model: &mut Model) {
         .on_disabled_hover_text(COMMAND_DISABLED_TOOLTIP);
         if ui
             .add_enabled(
-                !capturing,
+                !capturing && !model.controls.execution.command.is_empty(),
                 egui::Button::new((icons::text(icons::RECORD), "Record")),
             )
             .on_hover_text(RECORD_TOOLTIP)
