@@ -69,9 +69,12 @@ pub fn show(
     selected: &mut Option<u64>,
 ) {
     show_controls(ui, state, recording);
-    ruler(ui, state);
-    let ids = state.visible_ids(recording);
     handle_scroll(ui, state);
+    ruler(ui, state);
+    if let Some(memory) = recording.and_then(|r| r.memory.as_ref()) {
+        super::memory::show(ui, state, memory, PROCESS_LABEL_WIDTH);
+    }
+    let ids = state.visible_ids(recording);
 
     let Some(recording) = recording else {
         ui.label("Start a recording or change the filter.");

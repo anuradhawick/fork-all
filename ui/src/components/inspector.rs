@@ -89,10 +89,14 @@ pub fn show(
             ui.add_space(5.);
         }
         ui.separator();
-        ui.checkbox(show_files, format!("File operations ({})", p.files.len()))
+        let Some(files) = &p.files else {
+            ui.weak("File events were not captured.");
+            return;
+        };
+        ui.checkbox(show_files, format!("File operations ({})", files.len()))
             .on_hover_text(FILES_TOOLTIP);
         if *show_files {
-            for f in p.files.iter().take(1000) {
+            for f in files.iter().take(1000) {
                 ui.horizontal(|ui| {
                     ui.weak(format_time(f.at_ns as f64))
                         .on_hover_text(EVENT_TIME_TOOLTIP);
@@ -103,7 +107,7 @@ pub fn show(
                     .on_hover_text(RESULT_TOOLTIP);
                 ui.separator();
             }
-            if p.files.len() > 1000 {
+            if files.len() > 1000 {
                 ui.weak("Showing first 1,000 operations; all are saved.");
             }
         }

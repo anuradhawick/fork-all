@@ -6,7 +6,7 @@ const STATUS_TOOLTIP: &str =
     "Current recording or file operation status. See Output / diagnostics for capture details.";
 const COMMAND_DISABLED_TOOLTIP: &str = "Stop the current recording before changing the command.";
 const RECORD_TOOLTIP: &str = "Start recording this command and its descendant processes.";
-const RECORD_DISABLED_TOOLTIP: &str = "A recording is already running.";
+const RECORD_DISABLED_TOOLTIP: &str = "Enter a command and stop any running recording first.";
 const STOP_DISABLED_TOOLTIP: &str = "No recording is running.";
 const DIRECTORY_TOOLTIP: &str = "Working directory for the command being recorded.";
 const DIRECTORY_DISABLED_TOOLTIP: &str = "Stop recording before changing the working directory.";
@@ -228,15 +228,29 @@ fn show_command(ui: &mut egui::Ui, model: &mut Model) {
     let capturing = model.is_busy();
     field_row(ui, |ui| {
         field_label(ui, "Command");
+        let command_width = (ui.available_width() - 370.).clamp(80., 400.);
         ui.add_enabled(
             !capturing,
-            field_edit(&mut model.controls.execution.command, 400.),
+            field_edit(&mut model.controls.execution.command, command_width),
         )
         .on_hover_text(COMMAND_TOOLTIP)
         .on_disabled_hover_text(COMMAND_DISABLED_TOOLTIP);
+        let can_record = !capturing && !model.controls.execution.command.is_empty();
+        ui.add_enabled(
+            can_record,
+            egui::Checkbox::new(&mut model.controls.execution.capture_files, "File events"),
+        )
+        .on_hover_text("Capture filesystem operations. Adds tracing overhead.")
+        .on_disabled_hover_text(RECORD_DISABLED_TOOLTIP);
+        ui.add_enabled(
+            can_record,
+            egui::Checkbox::new(&mut model.controls.execution.capture_memory, "Memory"),
+        )
+        .on_hover_text("Sample whole-workload memory every 10 ms and record its peak. Requires systemd user memory delegation.")
+        .on_disabled_hover_text(RECORD_DISABLED_TOOLTIP);
         if ui
             .add_enabled(
-                !capturing && !model.controls.execution.command.is_empty(),
+                can_record,
                 egui::Button::new((icons::text(icons::RECORD), "Record")),
             )
             .on_hover_text(RECORD_TOOLTIP)
@@ -335,11 +349,18 @@ fn show_status(ui: &mut egui::Ui, model: &mut Model) {
         ))
         .on_hover_text(TASKS_TOOLTIP);
         ui.separator();
-        ui.label(format!(
-            "{} file events",
-            recording.map_or(0, |r| {
-                r.processes.values().map(|p| p.files.len()).sum::<usize>()
-            })
+        ui.label(recording.filter(|r| r.execution.capture_files).map_or_else(
+            || "File events off".to_owned(),
+            |r| {
+                format!(
+                    "{} file events",
+                    r.processes
+                        .values()
+                        .filter_map(|p| p.files.as_ref())
+                        .map(Vec::len)
+                        .sum::<usize>()
+                )
+            },
         ))
         .on_hover_text(FILES_TOOLTIP);
         ui.separator();

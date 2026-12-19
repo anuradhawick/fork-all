@@ -1,4 +1,8 @@
-use crate::{model::Event, parser::Parser};
+use crate::{
+    memory::MemoryCapture,
+    model::{Event, ExecutionSettings},
+    parser::Parser,
+};
 use std::os::unix::process::CommandExt;
 use std::{
     io::{BufRead, BufReader, Read},
@@ -10,8 +14,10 @@ use std::{
         mpsc::{self, Receiver, SyncSender},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+
+const MEMORY_SAMPLE_INTERVAL: Duration = Duration::from_millis(10);
 
 pub enum Message {
     Events(Vec<Event>),
@@ -23,7 +29,7 @@ pub enum Message {
 }
 
 pub trait CaptureBackend {
-    fn start(&self, args: &[String], env_vars: &[(String, String)], cwd: &Path) -> Capture;
+    fn start(&self, args: &[String], settings: &ExecutionSettings) -> Capture;
 }
 
 pub struct StraceBackend;
@@ -46,13 +52,24 @@ impl Drop for Capture {
 }
 
 impl CaptureBackend for StraceBackend {
-    fn start(&self, args: &[String], env_vars: &[(String, String)], cwd: &Path) -> Capture {
+    fn start(&self, args: &[String], settings: &ExecutionSettings) -> Capture {
         let (tx, messages) = mpsc::sync_channel(128);
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = stop.clone();
-        let command = prepare_command(args, env_vars, cwd);
+        let args = args.to_vec();
+        let settings = settings.clone();
         thread::spawn(move || {
-            let result = command.and_then(|(command, temp)| run(command, temp, &worker_stop, &tx));
+            let result = (|| {
+                let memory = settings
+                    .capture_memory
+                    .then(MemoryCapture::start)
+                    .transpose()?;
+                if worker_stop.load(Ordering::Relaxed) {
+                    return Err(std::io::Error::other("Recording cancelled"));
+                }
+                let (command, temp) = prepare_command(&args, &settings, memory.as_ref())?;
+                run(command, temp, memory, &worker_stop, &tx)
+            })();
             if let Err(err) = result {
                 let _ = tx.send(Message::Finished {
                     success: false,
@@ -83,16 +100,22 @@ fn output<R: Read + Send + 'static>(reader: R, tx: SyncSender<Message>, label: &
 
 fn prepare_command(
     args: &[String],
-    env_vars: &[(String, String)],
-    cwd: &Path,
+    settings: &ExecutionSettings,
+    memory: Option<&MemoryCapture>,
 ) -> std::io::Result<(Command, tempfile::NamedTempFile)> {
     if args.is_empty() {
         return Err(std::io::Error::other("empty command"));
     }
     let temp = tempfile::NamedTempFile::new()?;
     let mut command = Command::new("strace");
+    let filter = if settings.capture_files {
+        "trace=%process,%file"
+    } else {
+        "trace=%process,chdir,fchdir"
+    };
     command
         .args([
+            "--seccomp-bpf",
             "-f",
             "-ttt",
             "-T",
@@ -100,14 +123,22 @@ fn prepare_command(
             "4096",
             "-y",
             "-e",
-            "trace=%process,%file",
+            filter,
             "-o",
         ])
         .arg(temp.path())
-        .arg("--")
+        .arg("--");
+    if let Some(memory) = memory {
+        command
+            .arg(std::env::current_exe()?)
+            .arg("__memory-child")
+            .arg(&memory.group)
+            .arg("--");
+    }
+    command
         .args(args)
-        .current_dir(cwd)
-        .envs(env_vars.iter().map(|(key, value)| (key, value)))
+        .current_dir(Path::new(&settings.cwd))
+        .envs(settings.env_vars.iter().map(|(key, value)| (key, value)))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -118,9 +149,14 @@ fn prepare_command(
 fn run(
     mut command: Command,
     temp: tempfile::NamedTempFile,
+    memory: Option<MemoryCapture>,
     stop: &AtomicBool,
     tx: &SyncSender<Message>,
 ) -> std::io::Result<()> {
+    // Read the real baseline before starting the command, without waiting for trace output.
+    if let Some(memory) = &memory {
+        record_memory(memory, 0, tx)?;
+    }
     let mut child = command.spawn().map_err(|e| {
         std::io::Error::other(format!(
             "unable to start strace: {e}; install strace and check ptrace permissions"
@@ -132,14 +168,36 @@ fn run(
     if let Some(stderr) = child.stderr.take() {
         output(stderr, tx.clone(), "[stderr] ");
     }
+    let result = collect(&mut child, &temp, memory.as_ref(), stop, tx);
+    if result.is_err() {
+        if let Some(memory) = &memory {
+            memory.kill();
+        }
+        unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+        let _ = child.wait();
+    }
+    result
+}
+
+fn collect(
+    child: &mut std::process::Child,
+    temp: &tempfile::NamedTempFile,
+    memory: Option<&MemoryCapture>,
+    stop: &AtomicBool,
+    tx: &SyncSender<Message>,
+) -> std::io::Result<()> {
     let mut file = std::fs::File::open(temp.path())?;
     let mut parser = Parser::default();
     let mut pending = Vec::new();
     let mut cancelled = false;
     let mut disconnected = false;
+    let mut next_memory_sample = Instant::now();
     let status = loop {
         if stop.load(Ordering::Relaxed) && !cancelled {
             cancelled = true;
+            if let Some(memory) = memory {
+                memory.kill();
+            }
             // Dedicated process group. Processes that escape the group may survive.
             unsafe {
                 libc::kill(-(child.id() as i32), libc::SIGKILL);
@@ -165,23 +223,44 @@ fn run(
             }
         }
         if disconnected {
+            if let Some(memory) = memory {
+                memory.kill();
+            }
             unsafe {
                 libc::kill(-(child.id() as i32), libc::SIGKILL);
             }
             let _ = child.wait();
             return Ok(());
         }
+        if let Some(memory) = memory
+            && Instant::now() >= next_memory_sample
+        {
+            sample_memory(memory, &parser, tx)?;
+            next_memory_sample = Instant::now() + MEMORY_SAMPLE_INTERVAL;
+        }
         if let Some(status) = status
             && n == 0
+            && memory
+                .map(|m| m.populated())
+                .transpose()?
+                .is_none_or(|live| !live)
         {
+            if let Some(memory) = memory {
+                sample_memory(memory, &parser, tx)?;
+            }
             break status;
         }
         if n == 0 {
-            thread::sleep(Duration::from_millis(15));
+            let mut delay = Duration::from_millis(15);
+            if memory.is_some() {
+                delay = delay.min(next_memory_sample.saturating_duration_since(Instant::now()));
+            }
+            thread::sleep(delay);
         }
     };
-    let mut notes = vec!["strace timestamps use wall time (microsecond precision); process/file capture is best-effort.".into(),
-        "Capture includes syscall arguments, not complete resolved filesystem access or per-process output.".into()];
+    let mut notes = vec![
+        "strace timestamps use wall time (microsecond precision); capture is best-effort.".into(),
+    ];
     if cancelled {
         notes.push(
             "Recording cancelled; descendants that escaped the original process group may survive."
@@ -204,4 +283,32 @@ fn run(
         diagnostics: notes,
     });
     Ok(())
+}
+
+fn sample_memory(
+    memory: &MemoryCapture,
+    parser: &Parser,
+    tx: &SyncSender<Message>,
+) -> std::io::Result<()> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(std::io::Error::other)?;
+    if let Some(time) = parser.relative_time(now.as_nanos().min(u64::MAX as u128) as u64) {
+        record_memory(memory, time, tx)?;
+    }
+    Ok(())
+}
+
+fn record_memory(
+    memory: &MemoryCapture,
+    time: u64,
+    tx: &SyncSender<Message>,
+) -> std::io::Result<()> {
+    let (bytes, peak_bytes) = memory.read()?;
+    tx.send(Message::Events(vec![Event::Memory {
+        time,
+        bytes,
+        peak_bytes,
+    }]))
+    .map_err(|_| std::io::Error::other("recording receiver disconnected"))
 }

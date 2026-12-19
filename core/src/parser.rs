@@ -67,6 +67,11 @@ fn array_text(s: &str) -> String {
 }
 
 impl Parser {
+    pub fn relative_time(&self, timestamp_ns: u64) -> Option<u64> {
+        self.origin
+            .map(|origin| timestamp_ns.saturating_sub(origin))
+    }
+
     pub fn unfinished(&self) -> usize {
         self.pending.len()
     }
@@ -192,7 +197,7 @@ impl Parser {
                 }
             }
             "wait4" | "waitid" | "exit" | "exit_group" | "getpid" | "getppid" | "execve"
-            | "execveat" => {}
+            | "execveat" | "kill" | "tkill" | "tgkill" => {}
             _ => events.push(Event::File {
                 time,
                 pid,

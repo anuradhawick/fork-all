@@ -30,12 +30,16 @@ impl Controls {
         self.execution.command.clear();
         self.execution.before_commands.clear();
         self.execution.env_vars.clear();
+        self.execution.capture_files = false;
+        self.execution.capture_memory = false;
         self.before_command_input.clear();
         self.env_var_input.clear();
     }
 
     pub fn load_example(&mut self) {
         self.execution.command = "cargo build --release".into();
+        self.execution.capture_files = true;
+        self.execution.capture_memory = true;
         self.execution.before_commands = vec!["pwd".into(), "cargo --version".into()];
         self.execution.env_vars = vec![
             ("DEBUG".into(), "1".into()),

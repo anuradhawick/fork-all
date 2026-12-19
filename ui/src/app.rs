@@ -20,7 +20,9 @@ impl App {
         }
     }
 
-    pub fn record(&mut self, args: &[String]) {
+    pub fn record(&mut self, args: &[String], files: bool, memory: bool) {
+        self.model.controls.execution.capture_files = files;
+        self.model.controls.execution.capture_memory = memory;
         self.model.record(args);
     }
 

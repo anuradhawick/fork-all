@@ -2,7 +2,7 @@ use crate::{
     app::{self, App},
     desktop,
 };
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use fork_all_core::{
     capture::{CaptureBackend, Message, StraceBackend},
     model::{Backend, ExecutionSettings, Recording},
@@ -20,10 +20,22 @@ struct Cli {
     command: Option<Command>,
 }
 
+#[derive(Args)]
+struct CaptureOptions {
+    /// Include observed filesystem operations
+    #[arg(long)]
+    files: bool,
+    /// Sample whole-workload cgroup memory (requires a systemd user manager)
+    #[arg(long)]
+    memory: bool,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Open the GUI and record a command and its descendants
     Record {
+        #[command(flatten)]
+        options: CaptureOptions,
         #[arg(required = true, trailing_var_arg = true, value_name = "COMMAND")]
         command: Vec<String>,
     },
@@ -31,6 +43,8 @@ enum Command {
     Open { file: PathBuf },
     /// Record a command without opening a window
     Capture {
+        #[command(flatten)]
+        options: CaptureOptions,
         #[arg(short, long, value_name = "FILE")]
         output: PathBuf,
         #[arg(required = true, trailing_var_arg = true, value_name = "COMMAND")]
@@ -38,14 +52,20 @@ enum Command {
     },
     /// Install a per-user application launcher and dock icon
     InstallDesktop,
+    #[command(name = "__memory-child", hide = true)]
+    MemoryChild {
+        group: PathBuf,
+        #[arg(required = true, trailing_var_arg = true)]
+        command: Vec<String>,
+    },
 }
 
 pub fn run() -> eframe::Result<()> {
     let app = match Cli::parse().command {
         None => App::new(),
-        Some(Command::Record { command }) => {
+        Some(Command::Record { command, options }) => {
             let mut app = App::new();
-            app.record(&command);
+            app.record(&command, options.files, options.memory);
             app
         }
         Some(Command::Open { file }) => {
@@ -53,9 +73,11 @@ pub fn run() -> eframe::Result<()> {
             app.open_recording(&file);
             app
         }
-        Some(Command::Capture { output, command }) => {
-            std::process::exit(capture(&output, &command))
-        }
+        Some(Command::Capture {
+            output,
+            command,
+            options,
+        }) => std::process::exit(capture(&output, &command, options)),
         Some(Command::InstallDesktop) => {
             if let Err(err) = desktop::install() {
                 eprintln!("Desktop installation failed: {err}");
@@ -63,21 +85,29 @@ pub fn run() -> eframe::Result<()> {
             }
             return Ok(());
         }
+        Some(Command::MemoryChild { group, command }) => {
+            if let Err(error) = fork_all_core::memory::exec_workload(&group, &command) {
+                eprintln!("Could not start memory-captured command: {error}");
+            }
+            std::process::exit(1);
+        }
     };
     app::run(app)
 }
 
-fn capture(output: &Path, command: &[String]) -> i32 {
+fn capture(output: &Path, command: &[String], options: CaptureOptions) -> i32 {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let mut recording = Recording::new(
         ExecutionSettings {
             command: shell_words::join(command.iter().map(String::as_str)),
             cwd: cwd.display().to_string(),
+            capture_files: options.files,
+            capture_memory: options.memory,
             ..Default::default()
         },
         Backend::STrace,
     );
-    let capture = StraceBackend.start(command, &[], &cwd);
+    let capture = StraceBackend.start(command, &recording.execution);
     let mut success = false;
     while let Ok(message) = capture.messages.recv() {
         match message {

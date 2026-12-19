@@ -68,11 +68,7 @@ impl Model {
 
     fn start_capture(&mut self, args: &[String]) {
         let recording = Recording::new(self.controls.execution.clone(), Backend::STrace);
-        self.capture = Some(StraceBackend.start(
-            args,
-            &recording.execution.env_vars,
-            Path::new(&recording.execution.cwd),
-        ));
+        self.capture = Some(StraceBackend.start(args, &recording.execution));
         self.ui.selected = None;
         self.ui.timeline.follow = true;
         self.ui.timeline.fit(recording.duration_ns);

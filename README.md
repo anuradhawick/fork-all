@@ -16,7 +16,8 @@ The app is **Fork All**, the executable is **`fall`**, and recordings use **`.fa
 - Record a command and its descendant processes live.
 - Pan and zoom through process lifetimes, with parent relationships shown by indentation.
 - Filter by executable name, PID, or captured arguments; optionally show threads.
-- Inspect execution history, working directories, exit statuses, and observed filesystem syscalls.
+- Inspect execution history, working directories, exit statuses, and optionally filesystem syscalls.
+- Optionally record whole-workload memory usage and its kernel-recorded peak.
 - Save a recording and reopen it later, or capture without opening a window.
 
 This profiles process activity around a build. It does not currently provide CPU sampling, call stacks, dependency inference, or critical-path analysis.
@@ -52,7 +53,25 @@ fall record -- cargo build --release
 # Capture without a window, then inspect the recording later.
 fall capture -o build.fall -- cargo build --release
 fall open build.fall
+
+# Opt in to filesystem events and whole-workload memory accounting.
+fall capture --files --memory -o detailed.fall -- cargo build --release
 ```
+
+The **File events** and **Memory** checkboxes sit before **Record** and are off by default.
+Process capture uses strace's `--seccomp-bpf` filter; filesystem calls are excluded unless
+requested. File events add tracing overhead.
+
+Memory capture requires cgroup v2 with memory delegation and a running systemd user manager.
+Fork All creates a temporary user unit automatically; no root access or manual cgroup setup
+is required on systems that support this delegation. Unavailable memory capture reports an
+error before running the command. The graph below the ruler shares the timeline's pan and
+zoom, samples every 10 ms, and displays the kernel-recorded peak. This is memory charged to
+the workload and its descendants, including cache and kernel allocations; it is not summed
+RSS. Fork All, strace, and the temporary unit's keeper remain outside the measured cgroup.
+
+New recordings use format version 2 and retain optional file events and memory samples.
+Version 1 recordings still open; resaving them writes version 2.
 
 Commands inherit the directory you launch `fall` from. In the GUI, you can set the command and working directory before recording. Starting without arguments opens an empty timeline. Use **Load example** to populate a synthetic timeline and sample execution settings.
 
@@ -90,6 +109,9 @@ web/    static GitHub Pages landing page; no build step
 The data flows from `StraceBackend` through `Parser` into normalized `Event`s. `Recording` reconstructs tasks and execution history; the UI consumes the same model as headless capture. Process IDs are scoped to a recording so PID reuse does not merge unrelated tasks, and executable changes are stored separately from process lifetimes.
 
 Inside `ui/src/`, `cli.rs` defines the commands with clap derives. `app.rs` lays out panels and integrates with eframe. The `model/` module owns the recording, capture lifecycle, execution controls (including draft inputs), selection, and view state. Views edit form fields directly and call model methods for operations; there is no application action dispatcher. `model/timeline.rs` owns navigation and filtering, while `components/timeline.rs` paints the timeline. `components/toolbar.rs` renders controls and opens file pickers; the model loads and saves the chosen paths. `components/inspector.rs` renders the selected process, `desktop.rs` handles launcher registration, and `main.rs` starts the CLI. The core's `preparation` module executes the ordered run-before commands and handles cancellation.
+
+`core/src/memory.rs` manages the temporary delegated cgroup and workload launcher.
+`components/memory.rs` draws the optional memory series beneath the ruler.
 
 ```sh
 cargo run                         # Launch the development GUI

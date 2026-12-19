@@ -22,6 +22,18 @@ pub struct FileEvent {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MemorySample {
+    pub at_ns: u64,
+    pub bytes: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct MemoryRecording {
+    pub samples: Vec<MemorySample>,
+    pub peak_bytes: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Process {
     pub id: u64,
     pub pid: u32,
@@ -32,7 +44,8 @@ pub struct Process {
     pub exit: Option<String>,
     pub executions: Vec<Execution>,
     pub cwd: Option<String>,
-    pub files: Vec<FileEvent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<FileEvent>>,
 }
 
 impl Process {
@@ -57,6 +70,8 @@ pub struct ExecutionSettings {
     pub cwd: String,
     pub before_commands: Vec<String>,
     pub env_vars: Vec<(String, String)>,
+    pub capture_files: bool,
+    pub capture_memory: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Default)]
@@ -73,6 +88,8 @@ pub struct Recording {
     pub backend: Backend,
     pub execution: ExecutionSettings,
     pub processes: BTreeMap<u64, Process>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory: Option<MemoryRecording>,
     pub duration_ns: u64,
     pub complete: bool,
     pub diagnostics: Vec<String>,
@@ -84,6 +101,11 @@ pub struct Recording {
 
 #[derive(Clone, Debug)]
 pub enum Event {
+    Memory {
+        time: u64,
+        bytes: u64,
+        peak_bytes: u64,
+    },
     Fork {
         time: u64,
         parent: u32,
@@ -121,11 +143,13 @@ pub enum Event {
 
 impl Recording {
     pub fn new(execution: ExecutionSettings, backend: Backend) -> Self {
+        let memory = execution.capture_memory.then(MemoryRecording::default);
         Self {
-            version: 1,
+            version: 2,
             backend,
             execution,
             processes: BTreeMap::new(),
+            memory,
             duration_ns: 0,
             complete: false,
             diagnostics: vec![],
@@ -160,7 +184,7 @@ impl Recording {
                 exit: None,
                 executions: vec![],
                 cwd,
-                files: vec![],
+                files: self.execution.capture_files.then(Vec::new),
             },
         );
         self.active.insert(pid, id);
@@ -169,6 +193,17 @@ impl Recording {
 
     pub fn apply(&mut self, event: Event) {
         match event {
+            Event::Memory {
+                time,
+                bytes,
+                peak_bytes,
+            } => {
+                if let Some(memory) = &mut self.memory {
+                    self.duration_ns = self.duration_ns.max(time);
+                    memory.samples.push(MemorySample { at_ns: time, bytes });
+                    memory.peak_bytes = memory.peak_bytes.max(peak_bytes);
+                }
+            }
             Event::Seen { time, pid } => {
                 self.ensure(pid, time);
             }
@@ -237,12 +272,14 @@ impl Recording {
                 result,
             } => {
                 let id = self.ensure(pid, time);
-                self.processes.get_mut(&id).unwrap().files.push(FileEvent {
-                    at_ns: time,
-                    operation,
-                    detail,
-                    result,
-                });
+                if let Some(files) = &mut self.processes.get_mut(&id).unwrap().files {
+                    files.push(FileEvent {
+                        at_ns: time,
+                        operation,
+                        detail,
+                        result,
+                    });
+                }
             }
             Event::Cwd { time, pid, path } => {
                 let id = self.ensure(pid, time);
@@ -277,12 +314,17 @@ impl Recording {
 
     pub fn load(path: &Path) -> io::Result<Self> {
         let f = std::fs::File::open(path)?;
-        let r: Self = serde_json::from_reader(BufReader::new(f)).map_err(io::Error::other)?;
-        if r.version != 1 {
+        let mut r: Self = serde_json::from_reader(BufReader::new(f)).map_err(io::Error::other)?;
+        if !matches!(r.version, 1 | 2) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "unsupported recording version",
             ));
+        }
+        // Version 1 stored file-event arrays on every process and had no capture options.
+        if r.version == 1 {
+            r.execution.capture_files = true;
+            r.version = 2;
         }
         if r.processes.iter().any(|(id, p)| {
             *id != p.id
@@ -303,6 +345,8 @@ impl Recording {
             ExecutionSettings {
                 command: "cargo build --release (synthetic demo)".into(),
                 cwd: "/projects/demo".into(),
+                capture_files: true,
+                capture_memory: true,
                 ..Default::default()
             },
             Backend::Synthetic,
@@ -353,6 +397,16 @@ impl Recording {
             pid: 1000,
             status: "0".into(),
         });
+        for (index, mib) in [12, 32, 64, 96, 128, 192, 160, 128, 80, 48, 24, 16, 12, 8, 4]
+            .into_iter()
+            .enumerate()
+        {
+            r.apply(Event::Memory {
+                time: index as u64 * 500_000_000,
+                bytes: mib * 1024 * 1024,
+                peak_bytes: 192 * 1024 * 1024,
+            });
+        }
         r.complete = true;
         r
     }
