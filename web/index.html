@@ -40,26 +40,34 @@
     .prompt { color: var(--green); user-select: none; }
     code, pre { font-family: inherit; }
     figure { margin: 0; }
-    .demo { border: 1px solid var(--line); margin-top: 1.5rem; }
-    .demo-head { padding: .8rem 1.25rem; display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); background: var(--panel); font-size: .875rem; }
-    .demo-head span:last-child { color: var(--muted); }
-    .demo-body { display: grid; grid-template-columns: 1fr 235px; }
-    .timeline { padding: 1.2rem; min-width: 0; }
-    .ruler { display: flex; justify-content: space-between; margin: 0 0 1rem 110px; font-size: .8125rem; color: var(--muted); }
-    .lane { display: grid; grid-template-columns: 110px 1fr; align-items: center; min-height: 39px; font-size: .875rem; }
-    .lane:nth-child(2n) { background: #ffffff03; }
-    .lane .child { padding-left: 1rem; color: var(--muted); }
-    .track { height: 39px; display: flex; align-items: center; background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 25%); padding-right: 1px; }
-    .bar { display: block; height: 13px; width: var(--width); margin-left: var(--offset, 0%); background: #9bbd89; border-radius: 2px; }
-    .bar.root { background: #657f68; }
-    .bar.selected { background: var(--peach); box-shadow: 0 0 0 3px #ffac7c20; }
-    .inspector { padding: 1.4rem; border-left: 1px solid var(--line); background: #1d221e; font-size: .875rem; }
-    .inspector small { color: var(--muted); font-size: .8125rem; }
-    .inspector strong { display: block; font-size: 1.25rem; margin: .5rem 0 1rem; font-weight: 500; color: var(--peach); }
-    .inspector dl { margin: 0; }
-    .inspector dt { color: var(--muted); }
-    .inspector dd { margin: 0 0 .65rem; }
-    .caption { color: var(--muted); font-size: .8125rem; padding: .75rem 1.25rem; border-top: 1px solid var(--line); }
+    .product-tour { padding-top: 3rem; }
+    .tour-intro { display: flex; align-items: end; justify-content: space-between; gap: 2rem; margin-bottom: 1.75rem; }
+    .tour-intro .eyebrow { margin-bottom: .6rem; }
+    .tour-intro h2 { margin: 0; }
+    .tour-hint { max-width: 270px; margin: 0 0 .3rem; color: var(--muted); font-size: .8125rem; }
+    .product { border: 1px solid var(--line); background: #111512; box-shadow: 0 24px 64px #0003; }
+    .shot-tabs { display: flex; gap: .25rem; padding: .65rem; border-bottom: 1px solid var(--line); background: var(--panel); }
+    .shot-tab { appearance: none; border: 1px solid transparent; background: transparent; color: var(--muted); font: inherit; font-size: .8125rem; padding: .65rem .95rem; cursor: pointer; text-align: left; }
+    .shot-tab span { color: var(--green); margin-right: .65rem; font-size: .75rem; }
+    .shot-tab:hover { background: #ffffff08; color: var(--ink); }
+    .shot-tab[aria-selected="true"] { background: #111512; color: var(--ink); border-color: var(--line); }
+    .shot-tab[aria-selected="true"] span { color: var(--peach); }
+    button:focus-visible { outline: 2px solid var(--peach); outline-offset: 3px; }
+    .shot-open { display: block; width: 100%; padding: 0; border: 0; background: #1c1c1c; cursor: zoom-in; }
+    .shot-open img { width: 100%; height: auto; display: block; aspect-ratio: 16 / 9; }
+    .shot-caption { display: flex; align-items: baseline; gap: 1rem; margin: 0; padding: 1rem 1.25rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .8125rem; }
+    .shot-kind { flex: none; color: var(--green); text-transform: uppercase; letter-spacing: .06em; font-size: .6875rem; }
+    .shot-zoom { margin-left: auto; white-space: nowrap; font-size: .6875rem; color: var(--peach); }
+    .tour-footnote { color: var(--muted); font-size: .75rem; margin: .85rem 0 0; }
+    .feature-number { display: block; color: var(--green); margin-bottom: .8rem; font-size: .75rem; }
+    .feature-link { display: inline-block; margin-top: 1.1rem; color: var(--ink); font-size: .8125rem; }
+    .image-dialog { width: min(1500px, calc(100vw - 3rem)); max-width: none; padding: 0; border: 1px solid var(--line); background: var(--bg); color: var(--ink); max-height: calc(100dvh - 3rem); }
+    .image-dialog::backdrop { background: #080d0be8; backdrop-filter: blur(6px); }
+    .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .8rem 1rem; border-bottom: 1px solid var(--line); }
+    .dialog-heading h2 { font: inherit; font-size: .875rem; margin: 0; }
+    .dialog-close { background: transparent; color: var(--ink); border: 1px solid var(--line); font: inherit; font-size: .8125rem; padding: .35rem .65rem; cursor: pointer; }
+    .image-dialog img { display: block; width: 100%; height: auto; }
+    .image-dialog .dialog-caption { padding: .8rem 1rem; margin: 0; color: var(--muted); font-size: .8125rem; }
     .section { padding: 4.5rem 0; border-bottom: 1px solid var(--line); }
     h2 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(2rem, 4vw, 3rem); font-weight: 400; line-height: 1.2; letter-spacing: -.035em; }
     .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3rem; margin-top: 2.5rem; }
@@ -82,8 +90,11 @@
       h1 { font-size: clamp(3rem, 8vw, 4.5rem); }
       .features { gap: 1.75rem; }
       .setup, .status { grid-template-columns: 1fr; gap: 1.5rem; }
-      .demo-body { grid-template-columns: 1fr; }
-      .inspector { display: none; }
+      .tour-intro { align-items: start; flex-direction: column; gap: .75rem; }
+      .tour-hint { max-width: none; }
+      .shot-tab { padding: .55rem .6rem; }
+      .shot-caption { flex-wrap: wrap; gap: .3rem .75rem; }
+      .shot-zoom { display: none; }
     }
     @media (max-width: 520px) {
       .wrap { width: calc(100% - 2rem); }
@@ -102,10 +113,13 @@
       .hero .eyebrow { max-width: 200px; }
       .features { grid-template-columns: 1fr; gap: 1.5rem; }
       .section { padding: 3rem 0; }
-      .demo-head { flex-direction: column; gap: .1rem; }
-      .timeline { padding: .8rem; }
-      .lane { grid-template-columns: 76px 1fr; }
-      .ruler { margin-left: 76px; }
+      .product-tour { padding-top: 2rem; }
+      .shot-tabs { gap: 0; padding: .4rem; }
+      .shot-tab { flex: 1; padding: .6rem .35rem; font-size: .6875rem; text-align: center; }
+      .shot-tab span { display: block; margin: 0 0 .25rem; }
+      .shot-caption { padding: .8rem; font-size: .75rem; }
+      .image-dialog { width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
+      .dialog-heading { padding: .65rem; }
       .command { font-size: .8125rem; padding: .8rem; }
     }
     @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -116,7 +130,7 @@
   <div class="wrap">
     <header>
       <a class="brand" href="#" aria-label="Fork All home"><img src="assets/fork-all.png" alt="" width="42" height="42">Fork All</a>
-      <nav aria-label="Main navigation"><a class="nav-features" href="#features">The tool</a><a href="#install">Get started</a><a href="https://github.com/anuradhawick/fork-all">GitHub</a></nav>
+      <nav aria-label="Main navigation"><a class="nav-features" href="#in-action">In action</a><a href="#install">Get started</a><a href="https://github.com/anuradhawick/fork-all">GitHub</a></nav>
     </header>
     <main id="main">
       <section class="hero" aria-labelledby="hero-title">
@@ -129,30 +143,33 @@
         <figure class="hero-art"><img src="assets/fork-all.png" width="512" height="512" alt="A silver fork stuck into a peach"><figcaption>A little cheek. A lot of forks.</figcaption></figure>
       </section>
       <pre class="command"><code><span class="prompt">$ </span>fall record -- cargo build --release</code></pre>
-      <figure class="demo" aria-label="Illustrative process timeline, not an application screenshot">
-        <div class="demo-head"><span>cargo build --release</span><span>Synthetic example · 7.00 s</span></div>
-        <div class="demo-body">
-          <div class="timeline">
-            <div class="ruler"><span>0 s</span><span>2 s</span><span>4 s</span><span>6 s</span></div>
-            <div class="lane"><span>cargo</span><div class="track"><i class="bar root" style="--width: 100%"></i></div></div>
-            <div class="lane"><span class="child">rustc</span><div class="track"><i class="bar" style="--offset: 2%; --width: 37%"></i></div></div>
-            <div class="lane"><span class="child">rustc</span><div class="track"><i class="bar selected" style="--offset: 3%; --width: 55%"></i></div></div>
-            <div class="lane"><span class="child">rustc</span><div class="track"><i class="bar" style="--offset: 13%; --width: 37%"></i></div></div>
-            <div class="lane"><span class="child">rustc</span><div class="track"><i class="bar" style="--offset: 41%; --width: 33%"></i></div></div>
-            <div class="lane"><span class="child">cc</span><div class="track"><i class="bar" style="--offset: 74%; --width: 10%"></i></div></div>
-            <div class="lane"><span class="child">ld</span><div class="track"><i class="bar" style="--offset: 84%; --width: 13%"></i></div></div>
-          </div>
-          <aside class="inspector" aria-label="Example process metadata"><small>PROCESS INSPECTOR</small><strong>rustc</strong><dl><dt>PID</dt><dd>1002</dd><dt>Duration</dt><dd>3.880 s</dd><dt>Parent</dt><dd>cargo</dd><dt>Exit</dt><dd>0 · success</dd></dl></aside>
+      <section class="product-tour" id="in-action" aria-labelledby="tour-title">
+        <div class="tour-intro">
+          <div><p class="eyebrow">A closer look</p><h2 id="tour-title">From command to context.</h2></div>
+          <p class="tour-hint">Real screenshots from Fork All.<br>Pick a view. Follow a process.</p>
         </div>
-        <figcaption class="caption">Illustrative timeline based on the bundled demo. Real recordings depend on your workload.</figcaption>
-      </figure>
+        <div class="product">
+          <div class="shot-tabs" role="tablist" aria-label="Application screenshots">
+            <button class="shot-tab" id="tab-build" type="button" role="tab" aria-selected="true" aria-controls="screenshot-panel" data-shot="build"><span>01</span>Record a build</button>
+            <button class="shot-tab" id="tab-inspect" type="button" role="tab" aria-selected="false" aria-controls="screenshot-panel" tabindex="-1" data-shot="inspect"><span>02</span>Inspect a process</button>
+            <button class="shot-tab" id="tab-filter" type="button" role="tab" aria-selected="false" aria-controls="screenshot-panel" tabindex="-1" data-shot="filter"><span>03</span>Focus your view</button>
+          </div>
+          <figure id="screenshot-panel" role="tabpanel" aria-labelledby="tab-build" tabindex="0">
+            <a class="shot-open" id="screenshot-open" href="assets/screenshots/build-dark.webp" aria-label="Enlarge the build recording screenshot">
+              <img id="app-screenshot" src="assets/screenshots/build-dark.webp" alt="Fork All displaying a recorded cargo build --release in dark mode, with a rustc process selected on the timeline." width="1280" height="720" fetchpriority="high" decoding="async">
+            </a>
+            <figcaption class="shot-caption"><span class="shot-kind" id="screenshot-kind">Real capture</span><span id="screenshot-caption">A cargo build, its child processes, and the command behind a selected task.</span><span class="shot-zoom">Click to enlarge ↗</span></figcaption>
+          </figure>
+        </div>
+        <p class="tour-footnote">The build view uses a real strace recording. Inspector and filter views use the bundled synthetic example. Capture timings include tracing overhead.</p>
+      </section>
       <section id="features" class="section" aria-labelledby="features-title">
         <p class="eyebrow">Less guessing. More inspecting.</p>
         <h2 id="features-title">Put a timeline to the waiting.</h2>
         <div class="features">
-          <article><h3>Follow the forks.</h3><p>Watch captured processes appear live. Pan, zoom, filter, and inspect the parent relationships behind a parallel build.</p></article>
-          <article><h3>Get the details.</h3><p>Find executable paths, arguments, working directories, exit statuses, and observed filesystem operations in one place.</p></article>
-          <article><h3>Keep the evidence.</h3><p>Save a <code>.fall</code> recording and reopen it later. Capture headlessly when you only need the trace.</p></article>
+          <article><span class="feature-number">01 / CAPTURE</span><h3>Follow the forks.</h3><p>Watch captured processes appear live. Pan, zoom, filter, and inspect the parent relationships behind a parallel build.</p><a class="feature-link" href="#in-action" data-show-shot="build">See a recording ↗</a></article>
+          <article><span class="feature-number">02 / INSPECT</span><h3>Get the details.</h3><p>Find executable paths, arguments, working directories, exit statuses, and observed filesystem operations in one place.</p><a class="feature-link" href="#in-action" data-show-shot="inspect">Open the inspector view ↗</a></article>
+          <article><span class="feature-number">03 / REVISIT</span><h3>Keep the evidence.</h3><p>Save a <code>.fall</code> recording and reopen it later. Capture headlessly when you only need the trace.</p><a class="feature-link" href="#in-action" data-show-shot="filter">Explore filters &amp; light mode ↗</a></article>
         </div>
       </section>
       <section id="install" class="section setup" aria-labelledby="install-title">
@@ -174,5 +191,76 @@ fall open build.fall</code></pre><p class="note">Package: <code>fork-all</code> 
     </main>
     <footer><span>Fork All. A native Linux build profiler.</span><span><a href="https://github.com/anuradhawick/fork-all">Source</a> &nbsp; / &nbsp; <a href="https://github.com/anuradhawick/fork-all/blob/main/LICENSE">GPL-3.0-only</a></span></footer>
   </div>
+  <dialog class="image-dialog" id="image-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-heading"><h2 id="dialog-title">Record a build</h2><button class="dialog-close" id="dialog-close" type="button" autofocus>Close ×</button></div>
+    <img id="dialog-image" src="assets/screenshots/build-dark.webp" alt="" width="1280" height="720" decoding="async">
+    <p class="dialog-caption" id="dialog-caption"></p>
+  </dialog>
+  <script>
+    (() => {
+      const shots = {
+        build: { src: 'assets/screenshots/build-dark.webp', title: 'Record a build', kind: 'Real capture', caption: 'A cargo build, its child processes, and the command behind a selected task.', alt: 'Fork All displaying a recorded cargo build --release in dark mode, with a rustc process selected on the timeline.' },
+        inspect: { src: 'assets/screenshots/process-dark.webp', title: 'Inspect a process', kind: 'Synthetic example', caption: 'Select a rustc task to see its arguments, working directory, exit status, and observed file operations.', alt: 'Fork All in dark mode with rustc PID 1002 selected and its openat file operation expanded in the process inspector.' },
+        filter: { src: 'assets/screenshots/filter-light.webp', title: 'Focus your view', kind: 'Synthetic example', caption: 'Filter the timeline to rustc processes and inspect a task in light mode.', alt: 'Fork All in light mode with the rustc filter applied, four compiler tasks visible, and PID 1004 selected.' }
+      };
+      const tabs = [...document.querySelectorAll('[data-shot]')];
+      const panel = document.getElementById('screenshot-panel');
+      const image = document.getElementById('app-screenshot');
+      const open = document.getElementById('screenshot-open');
+      const dialog = document.getElementById('image-dialog');
+      let selected = 'build';
+      function selectShot(key, focus = false) {
+        const shot = shots[key];
+        if (!shot) return;
+        selected = key;
+        tabs.forEach(tab => {
+          const active = tab.dataset.shot === key;
+          tab.setAttribute('aria-selected', String(active));
+          tab.tabIndex = active ? 0 : -1;
+          if (active && focus) tab.focus();
+        });
+        image.src = shot.src;
+        image.alt = shot.alt;
+        open.href = shot.src;
+        open.setAttribute('aria-label', `Enlarge screenshot: ${shot.title}`);
+        panel.setAttribute('aria-labelledby', `tab-${key}`);
+        document.getElementById('screenshot-kind').textContent = shot.kind;
+        document.getElementById('screenshot-caption').textContent = shot.caption;
+      }
+      tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => selectShot(tab.dataset.shot));
+        tab.addEventListener('keydown', event => {
+          let next;
+          if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+          if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+          if (event.key === 'Home') next = 0;
+          if (event.key === 'End') next = tabs.length - 1;
+          if (next !== undefined) {
+            event.preventDefault();
+            selectShot(tabs[next].dataset.shot, true);
+          }
+        });
+      });
+      document.querySelectorAll('[data-show-shot]').forEach(link => {
+        link.addEventListener('click', () => selectShot(link.dataset.showShot));
+      });
+      open.addEventListener('click', event => {
+        if (!dialog.showModal || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const shot = shots[selected];
+        document.getElementById('dialog-title').textContent = shot.title;
+        document.getElementById('dialog-image').src = shot.src;
+        document.getElementById('dialog-image').alt = shot.alt;
+        document.getElementById('dialog-caption').textContent = `${shot.kind} · ${shot.caption}`;
+        dialog.showModal();
+      });
+      document.getElementById('dialog-close').addEventListener('click', () => dialog.close());
+      dialog.addEventListener('click', event => {
+        if (event.target !== dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+      });
+    })();
+  </script>
 </body>
 </html>
