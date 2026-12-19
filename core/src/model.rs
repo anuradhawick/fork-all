@@ -60,10 +60,17 @@ pub struct ExecutionSettings {
 }
 
 #[derive(Debug, Serialize, Deserialize, Default)]
+pub enum Backend {
+    #[default]
+    Synthetic,
+    STrace,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Recording {
     pub version: u32,
-    pub backend: String,
+    pub backend: Backend,
     pub execution: ExecutionSettings,
     pub processes: BTreeMap<u64, Process>,
     pub duration_ns: u64,
@@ -113,7 +120,7 @@ pub enum Event {
 }
 
 impl Recording {
-    pub fn new(execution: ExecutionSettings, backend: String) -> Self {
+    pub fn new(execution: ExecutionSettings, backend: Backend) -> Self {
         Self {
             version: 1,
             backend,
@@ -298,7 +305,7 @@ impl Recording {
                 cwd: "/projects/demo".into(),
                 ..Default::default()
             },
-            "synthetic".into(),
+            Backend::Synthetic,
         );
         r.apply(Event::Exec {
             time: 0,

@@ -39,7 +39,10 @@ impl TimelineState {
         self.follow = false;
     }
 
-    pub(crate) fn visible_ids(&self, recording: &Recording) -> Vec<u64> {
+    pub(crate) fn visible_ids(&self, recording: Option<&Recording>) -> Vec<u64> {
+        let Some(recording) = recording else {
+            return Vec::new();
+        };
         let query = self.filter.to_lowercase();
         let pid_filter = self.filter.trim().parse::<u32>().ok();
         let mut ids: Vec<u64> = recording

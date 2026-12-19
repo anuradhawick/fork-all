@@ -20,12 +20,16 @@ const RESULT_TOOLTIP: &str = "Syscall return value or error reported by the coll
 
 pub fn show(
     ui: &mut egui::Ui,
-    recording: &Recording,
+    recording: Option<&Recording>,
     selected: Option<u64>,
     show_files: &mut bool,
 ) {
     ui.take_available_width();
     ui.heading("Process inspector");
+    let Some(recording) = recording else {
+        ui.label("Record a process to inspect.");
+        return;
+    };
     let Some(p) = selected.and_then(|id| recording.processes.get(&id)) else {
         ui.label("Select a process on the timeline.");
         return;

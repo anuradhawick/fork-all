@@ -1,6 +1,6 @@
 use fork_all_core::{
     capture::{CaptureBackend, Message, StraceBackend},
-    model::Recording,
+    model::{Backend, Recording},
     preparation::{self, Preparation},
 };
 use std::path::Path;
@@ -67,16 +67,17 @@ impl Model {
     }
 
     fn start_capture(&mut self, args: &[String]) {
-        self.recording = Recording::new(self.controls.execution.clone(), "strace".into());
+        let recording = Recording::new(self.controls.execution.clone(), Backend::STrace);
         self.capture = Some(StraceBackend.start(
             args,
-            &self.recording.execution.env_vars,
-            Path::new(&self.recording.execution.cwd),
+            &recording.execution.env_vars,
+            Path::new(&recording.execution.cwd),
         ));
         self.ui.selected = None;
         self.ui.timeline.follow = true;
-        self.ui.timeline.fit(self.recording.duration_ns);
+        self.ui.timeline.fit(recording.duration_ns);
         self.status = "Recording…".into();
+        self.recording = Some(recording);
     }
 
     pub(crate) fn stop(&mut self) {
@@ -133,12 +134,14 @@ impl Model {
 
     fn poll_capture(&mut self) {
         let mut finished = false;
-        if let Some(capture) = &self.capture {
+        if let Some(capture) = &self.capture
+            && let Some(recording) = self.recording.as_mut()
+        {
             for _ in 0..64 {
                 match capture.messages.try_recv() {
                     Ok(Message::Events(events)) => {
                         for event in events {
-                            self.recording.apply(event);
+                            recording.apply(event);
                         }
                     }
                     Ok(Message::Output(line)) => {
@@ -148,8 +151,8 @@ impl Model {
                         success,
                         diagnostics,
                     }) => {
-                        self.recording.complete = success;
-                        self.recording.diagnostics = diagnostics;
+                        recording.complete = success;
+                        recording.diagnostics = diagnostics;
                         self.status = if success {
                             "Recording completed"
                         } else {
@@ -168,8 +171,11 @@ impl Model {
                 }
             }
         }
-        if self.capture.is_some() && self.ui.timeline.follow {
-            self.ui.timeline.fit(self.recording.duration_ns);
+        if self.capture.is_some()
+            && self.ui.timeline.follow
+            && let Some(recording) = &self.recording
+        {
+            self.ui.timeline.fit(recording.duration_ns);
         }
         if finished {
             self.capture = None;

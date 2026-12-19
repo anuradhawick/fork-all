@@ -287,7 +287,15 @@ fn show_paths(ui: &mut egui::Ui, model: &mut Model) {
         ui.label("Recording");
         ui.add(field_edit(&mut model.controls.file_path, 400.))
             .on_hover_text(RECORDING_TOOLTIP);
-        if icons::button(ui, !capturing, icons::SAVE, "Save recording", SAVE_TOOLTIP).clicked() {
+        if icons::button(
+            ui,
+            !capturing && model.recording.is_some(),
+            icons::SAVE,
+            "Save recording",
+            SAVE_TOOLTIP,
+        )
+        .clicked()
+        {
             if !model.controls.file_path.ends_with(".fall") {
                 model.controls.file_path.push_str(".fall");
             }
@@ -317,29 +325,36 @@ fn show_paths(ui: &mut egui::Ui, model: &mut Model) {
 }
 
 fn show_status(ui: &mut egui::Ui, model: &mut Model) {
-    let recording = &model.recording;
+    let recording = &model.recording.as_ref();
     ui.separator();
     ui.horizontal(|ui| {
-        ui.strong(format_time(recording.duration_ns as f64))
+        ui.strong(format_time(recording.map_or(0, |r| r.duration_ns) as f64))
             .on_hover_text(DURATION_TOOLTIP);
         ui.separator();
-        ui.label(format!("{} tasks", recording.processes.len()))
-            .on_hover_text(TASKS_TOOLTIP);
+        ui.label(format!(
+            "{} tasks",
+            recording.map_or(0, |r| r.processes.len())
+        ))
+        .on_hover_text(TASKS_TOOLTIP);
         ui.separator();
         ui.label(format!(
             "{} file events",
-            recording
-                .processes
-                .values()
-                .map(|p| p.files.len())
-                .sum::<usize>()
+            recording.map_or(0, |r| {
+                r.processes.values().map(|p| p.files.len()).sum::<usize>()
+            })
         ))
         .on_hover_text(FILES_TOOLTIP);
         ui.separator();
-        ui.weak(format!("Backend: {}", recording.backend))
-            .on_hover_text(BACKEND_TOOLTIP);
-        ui.checkbox(&mut model.ui.show_output, "Output / diagnostics")
-            .on_hover_text(OUTPUT_TOOLTIP);
+        ui.weak(format!(
+            "Backend: {:?}",
+            recording.map_or("None".to_owned(), |r| format!("Backend: {:?}", r.backend))
+        ))
+        .on_hover_text(BACKEND_TOOLTIP);
+        ui.add_enabled(
+            recording.is_some(),
+            egui::Checkbox::new(&mut model.ui.show_output, "Output / diagnostics"),
+        )
+        .on_hover_text(OUTPUT_TOOLTIP);
     });
 }
 

@@ -65,13 +65,23 @@ fn ruler(ui: &mut egui::Ui, state: &TimelineState) {
 pub fn show(
     ui: &mut egui::Ui,
     state: &mut TimelineState,
-    recording: &Recording,
+    recording: Option<&Recording>,
     selected: &mut Option<u64>,
 ) {
     show_controls(ui, state, recording);
     ruler(ui, state);
     let ids = state.visible_ids(recording);
     handle_scroll(ui, state);
+
+    let Some(recording) = recording else {
+        ui.label("Start a recording or change the filter.");
+        return;
+    };
+
+    if ids.is_empty() {
+        ui.label("No matching processes. Start a recording or change the filter.");
+        return;
+    }
 
     let mut rows = TimelineRows {
         recording,
@@ -96,15 +106,12 @@ pub fn show(
         state.start_ns = (state.start_ns + rows.pan).max(0.);
         state.follow = false;
     }
-    if ids.is_empty() {
-        ui.label("No matching processes. Start a recording or change the filter.");
-    }
 }
 
-fn show_controls(ui: &mut egui::Ui, state: &mut TimelineState, recording: &Recording) {
+fn show_controls(ui: &mut egui::Ui, state: &mut TimelineState, recording: Option<&Recording>) {
     ui.horizontal(|ui| {
         if icons::button(ui, true, icons::FIT, "Fit timeline", FIT_TOOLTIP).clicked() {
-            state.fit(recording.duration_ns);
+            state.fit(recording.map_or(0, |r| r.duration_ns));
         }
         if icons::button(ui, true, icons::ZOOM_OUT, "Zoom out", ZOOM_OUT_TOOLTIP).clicked() {
             state.zoom(2., 0.5);

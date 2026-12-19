@@ -8,11 +8,15 @@ pub(crate) use controls::Controls;
 use preferences::Preferences;
 pub(crate) use timeline::TimelineState;
 
-use fork_all_core::{capture::Capture, model::Recording, preparation::Preparation};
+use fork_all_core::{
+    capture::Capture,
+    model::Recording,
+    preparation::Preparation,
+};
 use std::path::Path;
 
 pub(crate) struct Model {
-    pub(crate) recording: Recording,
+    pub(crate) recording: Option<Recording>,
     pub(crate) controls: Controls,
     pub(crate) ui: UiState,
     pub(crate) preferences: Preferences,
@@ -33,9 +37,8 @@ pub(crate) struct UiState {
 impl Model {
     pub(crate) fn new() -> Self {
         let controls = Controls::default();
-        let recording = Recording::new(controls.execution.clone(), "none".into());
         Self {
-            recording,
+            recording: None,
             controls,
             ui: UiState::default(),
             preferences: Preferences::default(),
@@ -55,7 +58,7 @@ impl Model {
             return;
         }
         self.controls.clear_execution();
-        self.recording = Recording::new(self.controls.execution.clone(), "none".into());
+        self.recording = None;
         self.ui.timeline = TimelineState::default();
         self.ui.selected = None;
         self.output.clear();
@@ -68,14 +71,19 @@ impl Model {
             return;
         }
         self.controls.load_example();
-        self.recording = Recording::demo();
-        self.recording.execution = self.controls.execution.clone();
+        let mut demo_recording = Recording::demo();
+        demo_recording.execution = self.controls.execution.clone();
+        self.recording = Some(demo_recording);
         self.ui.selected = Some(2);
         self.output.clear();
         self.ui.show_files = false;
-
         self.ui.timeline = TimelineState::default();
-        self.ui.timeline.fit(self.recording.duration_ns);
+        self.ui.timeline.fit(
+            self.recording
+                .as_ref()
+                .expect("Recording not inited")
+                .duration_ns,
+        );
 
         self.status = "Synthetic example · no command has been executed".into();
     }
@@ -89,12 +97,17 @@ impl Model {
                 self.controls.execution = r.execution.clone();
                 self.controls.env_var_input.clear();
                 self.controls.before_command_input.clear();
-                self.recording = r;
+                self.recording = Some(r);
                 self.controls.file_path = path.display().to_string();
                 self.ui.selected = None;
                 self.ui.timeline.clear_filter();
                 self.output.clear();
-                self.ui.timeline.fit(self.recording.duration_ns);
+                self.ui.timeline.fit(
+                    self.recording
+                        .as_ref()
+                        .expect("Recording not inited")
+                        .duration_ns,
+                );
                 self.status = format!("Opened {}", path.display());
             }
             Err(e) => self.status = format!("Open failed: {e}"),
@@ -105,12 +118,16 @@ impl Model {
         if self.is_busy() {
             return;
         }
-        self.status = match self.recording.save(path) {
-            Ok(()) => {
-                self.controls.file_path = path.display().to_string();
-                format!("Saved {}", path.display())
+        self.status = if let Some(recording) = self.recording.as_ref() {
+            match recording.save(path) {
+                Ok(()) => {
+                    self.controls.file_path = path.display().to_string();
+                    format!("Saved {}", path.display())
+                }
+                Err(e) => format!("Save failed: {e}"),
             }
-            Err(e) => format!("Save failed: {e}"),
-        };
+        } else {
+            "Recording not inited".to_string()
+        }
     }
 }

@@ -41,8 +41,10 @@ impl App {
                 .default_size(180.)
                 .show(ui, |ui| {
                     ui.heading("Capture output");
-                    for note in &self.model.recording.diagnostics {
-                        ui.label(note);
+                    if let Some(recording) = self.model.recording.as_ref() {
+                        for note in &recording.diagnostics {
+                            ui.label(note);
+                        }
                     }
                     egui::ScrollArea::vertical()
                         .stick_to_bottom(true)
@@ -62,7 +64,7 @@ impl App {
             .show(ui, |ui| {
                 inspector::show(
                     ui,
-                    &self.model.recording,
+                    self.model.recording.as_ref(),
                     self.model.ui.selected,
                     &mut self.model.ui.show_files,
                 )
@@ -74,7 +76,7 @@ impl App {
             timeline::show(
                 ui,
                 &mut self.model.ui.timeline,
-                &self.model.recording,
+                self.model.recording.as_ref(),
                 &mut self.model.ui.selected,
             );
         });

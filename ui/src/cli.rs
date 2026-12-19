@@ -5,7 +5,7 @@ use crate::{
 use clap::{Parser, Subcommand};
 use fork_all_core::{
     capture::{CaptureBackend, Message, StraceBackend},
-    model::{ExecutionSettings, Recording},
+    model::{Backend, ExecutionSettings, Recording},
 };
 use std::path::{Path, PathBuf};
 
@@ -75,7 +75,7 @@ fn capture(output: &Path, command: &[String]) -> i32 {
             cwd: cwd.display().to_string(),
             ..Default::default()
         },
-        "strace".into(),
+        Backend::STrace,
     );
     let capture = StraceBackend.start(command, &[], &cwd);
     let mut success = false;
