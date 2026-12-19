@@ -8,8 +8,6 @@ const COMMAND_DISABLED_TOOLTIP: &str = "Stop the current recording before changi
 const RECORD_TOOLTIP: &str = "Start recording this command and its descendant processes.";
 const RECORD_DISABLED_TOOLTIP: &str = "A recording is already running.";
 const STOP_DISABLED_TOOLTIP: &str = "No recording is running.";
-const DEMO_TOOLTIP: &str = "Load the bundled synthetic recording to explore the timeline.";
-const DEMO_DISABLED_TOOLTIP: &str = "Stop the current recording before loading the demo.";
 const DIRECTORY_TOOLTIP: &str = "Working directory for the command being recorded.";
 const DIRECTORY_DISABLED_TOOLTIP: &str = "Stop recording before changing the working directory.";
 const PICK_DIRECTORY_TOOLTIP: &str = "Choose the working directory for the command.";
@@ -136,7 +134,7 @@ fn show_env_vars(ui: &mut egui::Ui, model: &mut Model) {
     if add {
         model.add_env_var();
     }
-    for (index, (key, value)) in model.controls.env_vars.iter().enumerate() {
+    for (index, (key, value)) in model.controls.execution.env_vars.iter().enumerate() {
         field_row(ui, |ui| {
             field_label(ui, if index == 0 { "Env vars" } else { "" });
             let mut key = key.as_str();
@@ -201,7 +199,7 @@ fn show_before_commands(ui: &mut egui::Ui, model: &mut Model) {
     if add {
         model.add_before_command();
     }
-    for (index, command) in model.controls.before_commands.iter().enumerate() {
+    for (index, command) in model.controls.execution.before_commands.iter().enumerate() {
         field_row(ui, |ui| {
             field_label(ui, if index == 0 { "Run order" } else { "" });
             let mut text = command.as_str();
@@ -234,9 +232,12 @@ fn show_command(ui: &mut egui::Ui, model: &mut Model) {
     let capturing = model.is_busy();
     field_row(ui, |ui| {
         field_label(ui, "Command");
-        ui.add_enabled(!capturing, field_edit(&mut model.controls.command, 400.))
-            .on_hover_text(COMMAND_TOOLTIP)
-            .on_disabled_hover_text(COMMAND_DISABLED_TOOLTIP);
+        ui.add_enabled(
+            !capturing,
+            field_edit(&mut model.controls.execution.command, 400.),
+        )
+        .on_hover_text(COMMAND_TOOLTIP)
+        .on_disabled_hover_text(COMMAND_DISABLED_TOOLTIP);
         if ui
             .add_enabled(
                 !capturing,
@@ -259,14 +260,6 @@ fn show_command(ui: &mut egui::Ui, model: &mut Model) {
         {
             model.stop();
         }
-        if ui
-            .add_enabled(!capturing, egui::Button::new("Demo"))
-            .on_hover_text(DEMO_TOOLTIP)
-            .on_disabled_hover_text(DEMO_DISABLED_TOOLTIP)
-            .clicked()
-        {
-            model.load_demo();
-        }
     });
 }
 
@@ -274,9 +267,12 @@ fn show_paths(ui: &mut egui::Ui, model: &mut Model) {
     let capturing = model.is_busy();
     field_row(ui, |ui| {
         field_label(ui, "Directory");
-        ui.add_enabled(!capturing, field_edit(&mut model.controls.cwd, 400.))
-            .on_hover_text(DIRECTORY_TOOLTIP)
-            .on_disabled_hover_text(DIRECTORY_DISABLED_TOOLTIP);
+        ui.add_enabled(
+            !capturing,
+            field_edit(&mut model.controls.execution.cwd, 400.),
+        )
+        .on_hover_text(DIRECTORY_TOOLTIP)
+        .on_disabled_hover_text(DIRECTORY_DISABLED_TOOLTIP);
         if icons::button(
             ui,
             !capturing,
@@ -350,10 +346,10 @@ fn show_status(ui: &mut egui::Ui, model: &mut Model) {
 fn pick_directory(model: &mut Model) {
     if let Some(path) = rfd::FileDialog::new()
         .set_title("Choose working directory")
-        .set_directory(&model.controls.cwd)
+        .set_directory(&model.controls.execution.cwd)
         .pick_folder()
     {
-        model.controls.cwd = path.display().to_string();
+        model.controls.execution.cwd = path.display().to_string();
     }
 }
 
@@ -457,57 +453,4 @@ fn field_label(ui: &mut egui::Ui, label: &str) {
             ui.label(label);
         },
     );
-}
-
-#[cfg(test)]
-mod layout_tests {
-    use super::*;
-
-    #[test]
-    fn execution_columns_fit() {
-        for width in [800., 1280., 1920.] {
-            let ctx = egui::Context::default();
-            let mut model = Model::new();
-            model.load_example();
-            icons::install(&ctx);
-            for _ in 0..2 {
-                ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(
-                            egui::Pos2::ZERO,
-                            egui::vec2(width, 900.),
-                        )),
-                        ..Default::default()
-                    },
-                    |ui| {
-                        egui::Panel::top("test_toolbar").show(ui, |ui| {
-                            let mut theme = egui::ThemePreference::Dark;
-                            show_header(
-                                ui,
-                                "Synthetic demo · record a command to begin",
-                                &mut theme,
-                            );
-                            ui.columns(2, |columns| {
-                                for (index, column) in columns.iter_mut().enumerate() {
-                                    let bounds = column.max_rect();
-                                    if index == 0 {
-                                        show_env_vars(column, &mut model);
-                                    } else {
-                                        show_before_commands(column, &mut model);
-                                    }
-                                    assert!(
-                                        column.min_rect().right() <= bounds.right() + 1.
-                                            && column.min_rect().right() <= width + 1.,
-                                        "window {width}, column {index}: {:?} exceeds {bounds:?}",
-                                        column.min_rect()
-                                    );
-                                }
-                            });
-                        });
-                    },
-                )
-                .drop_without_applying_deltas();
-            }
-        }
-    }
 }

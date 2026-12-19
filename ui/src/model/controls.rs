@@ -1,29 +1,27 @@
+use fork_all_core::model::ExecutionSettings;
 use std::path::PathBuf;
 
 use super::Model;
 
 pub struct Controls {
-    pub command: String,
+    pub execution: ExecutionSettings,
     pub env_var_input: String,
     pub before_command_input: String,
-    pub before_commands: Vec<String>,
-    pub env_vars: Vec<(String, String)>,
-    pub cwd: String,
     pub file_path: String,
 }
 
 impl Default for Controls {
     fn default() -> Self {
         Self {
-            command: String::new(),
+            execution: ExecutionSettings {
+                cwd: std::env::current_dir()
+                    .unwrap_or_else(|_| PathBuf::from("."))
+                    .display()
+                    .to_string(),
+                ..Default::default()
+            },
             env_var_input: String::new(),
             before_command_input: String::new(),
-            before_commands: Vec::new(),
-            env_vars: Vec::new(),
-            cwd: std::env::current_dir()
-                .unwrap_or_else(|_| PathBuf::from("."))
-                .display()
-                .to_string(),
             file_path: "build.fall".into(),
         }
     }
@@ -31,17 +29,17 @@ impl Default for Controls {
 
 impl Controls {
     pub fn clear_execution(&mut self) {
-        self.command.clear();
-        self.before_commands.clear();
-        self.env_vars.clear();
+        self.execution.command.clear();
+        self.execution.before_commands.clear();
+        self.execution.env_vars.clear();
         self.before_command_input.clear();
         self.env_var_input.clear();
     }
 
     pub fn load_example(&mut self) {
-        self.command = "cargo build --release".into();
-        self.before_commands = vec!["pwd".into(), "cargo --version".into()];
-        self.env_vars = vec![
+        self.execution.command = "cargo build --release".into();
+        self.execution.before_commands = vec!["pwd".into(), "cargo --version".into()];
+        self.execution.env_vars = vec![
             ("DEBUG".into(), "1".into()),
             ("RUST_BACKTRACE".into(), "1".into()),
         ];
@@ -58,7 +56,10 @@ impl Model {
         let command = self.controls.before_command_input.trim();
         match shell_words::split(command) {
             Ok(args) if args.first().is_some_and(|program| !program.is_empty()) => {
-                self.controls.before_commands.push(command.to_owned());
+                self.controls
+                    .execution
+                    .before_commands
+                    .push(command.to_owned());
                 self.controls.before_command_input.clear();
                 self.status = "Run-before command added".into();
             }
@@ -79,6 +80,7 @@ impl Model {
         let key = key.trim();
         if let Some((_, existing_value)) = self
             .controls
+            .execution
             .env_vars
             .iter_mut()
             .find(|(name, _)| name == key)
@@ -86,6 +88,7 @@ impl Model {
             *existing_value = value.to_owned();
         } else {
             self.controls
+                .execution
                 .env_vars
                 .push((key.to_owned(), value.to_owned()));
         }
@@ -95,13 +98,13 @@ impl Model {
 
     pub(crate) fn remove_before_command(&mut self, index: usize) {
         if !self.is_busy() {
-            self.controls.before_commands.remove(index);
+            self.controls.execution.before_commands.remove(index);
         }
     }
 
     pub(crate) fn remove_env_var(&mut self, index: usize) {
         if !self.is_busy() {
-            self.controls.env_vars.remove(index);
+            self.controls.execution.env_vars.remove(index);
         }
     }
 }

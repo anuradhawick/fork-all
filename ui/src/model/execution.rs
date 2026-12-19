@@ -12,7 +12,7 @@ impl Model {
         if self.is_busy() {
             return;
         }
-        match shell_words::split(&self.controls.command) {
+        match shell_words::split(&self.controls.execution.command) {
             Ok(args) => self.start(args),
             Err(err) => self.status = err.to_string(),
         }
@@ -22,7 +22,7 @@ impl Model {
         if self.is_busy() {
             return;
         }
-        self.controls.command = shell_words::join(args.iter().map(String::as_str));
+        self.controls.execution.command = shell_words::join(args.iter().map(String::as_str));
         self.start(args);
     }
 
@@ -34,12 +34,13 @@ impl Model {
             self.status = "Enter a command.".into();
             return;
         }
-        if !Path::new(&self.controls.cwd).is_dir() {
+        if !Path::new(&self.controls.execution.cwd).is_dir() {
             self.status = "Working directory does not exist.".into();
             return;
         }
         let commands = self
             .controls
+            .execution
             .before_commands
             .iter()
             .map(|command| shell_words::split(command))
@@ -55,8 +56,8 @@ impl Model {
         if !commands.is_empty() {
             let preparation = Preparation::start(
                 commands,
-                self.controls.env_vars.clone(),
-                PathBuf::from(&self.controls.cwd),
+                self.controls.execution.env_vars.clone(),
+                PathBuf::from(&self.controls.execution.cwd),
             );
             self.preparation = Some((preparation, args));
             self.status = "Running before commands…".into();
@@ -66,16 +67,11 @@ impl Model {
     }
 
     fn start_capture(&mut self, args: Vec<String>) {
-        self.recording = Recording::new(
-            self.controls.command.clone(),
-            self.controls.cwd.clone(),
-            "strace".into(),
-        );
-        self.recording.before_commands = self.controls.before_commands.clone();
+        self.recording = Recording::new(self.controls.execution.clone(), "strace".into());
         self.capture = Some(StraceBackend.start(
             args,
-            self.controls.env_vars.clone(),
-            PathBuf::from(&self.controls.cwd),
+            self.recording.execution.env_vars.clone(),
+            PathBuf::from(&self.recording.execution.cwd),
         ));
         self.ui.selected = None;
         self.ui.timeline.follow = true;

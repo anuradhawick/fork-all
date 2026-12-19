@@ -48,14 +48,23 @@ impl Process {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+/// Command configuration, shared by the editable controls and a recording's snapshot.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExecutionSettings {
+    pub command: String,
+    #[serde(rename = "initial_cwd")]
+    pub cwd: String,
+    pub before_commands: Vec<String>,
+    pub env_vars: Vec<(String, String)>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct Recording {
     pub version: u32,
     pub backend: String,
-    pub command: String,
-    pub initial_cwd: String,
-    #[serde(default)]
-    pub before_commands: Vec<String>,
+    pub execution: ExecutionSettings,
     pub processes: BTreeMap<u64, Process>,
     pub duration_ns: u64,
     pub complete: bool,
@@ -104,13 +113,11 @@ pub enum Event {
 }
 
 impl Recording {
-    pub fn new(command: String, cwd: String, backend: String) -> Self {
+    pub fn new(execution: ExecutionSettings, backend: String) -> Self {
         Self {
             version: 1,
             backend,
-            command,
-            initial_cwd: cwd,
-            before_commands: Vec::new(),
+            execution,
             processes: BTreeMap::new(),
             duration_ns: 0,
             complete: false,
@@ -130,7 +137,7 @@ impl Recording {
         let id = self.next_id;
         self.next_id += 1;
         let cwd = if self.processes.is_empty() {
-            Some(self.initial_cwd.clone())
+            Some(self.execution.cwd.clone())
         } else {
             None
         };
@@ -286,8 +293,11 @@ impl Recording {
 
     pub fn demo() -> Self {
         let mut r = Self::new(
-            "cargo build --release (synthetic demo)".into(),
-            "/projects/demo".into(),
+            ExecutionSettings {
+                command: "cargo build --release (synthetic demo)".into(),
+                cwd: "/projects/demo".into(),
+                ..Default::default()
+            },
             "synthetic".into(),
         );
         r.apply(Event::Exec {

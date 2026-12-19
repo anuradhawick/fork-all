@@ -5,7 +5,7 @@ use crate::{
 use clap::{Parser, Subcommand};
 use fork_all_core::{
     capture::{CaptureBackend, Message, StraceBackend},
-    model::Recording,
+    model::{ExecutionSettings, Recording},
 };
 use std::path::PathBuf;
 
@@ -68,8 +68,11 @@ pub fn run() -> eframe::Result<()> {
 fn capture(output: PathBuf, command: Vec<String>) -> i32 {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let mut recording = Recording::new(
-        shell_words::join(command.iter().map(String::as_str)),
-        cwd.display().to_string(),
+        ExecutionSettings {
+            command: shell_words::join(command.iter().map(String::as_str)),
+            cwd: cwd.display().to_string(),
+            ..Default::default()
+        },
         "strace".into(),
     );
     let capture = StraceBackend.start(command, vec![], cwd);

@@ -43,11 +43,7 @@ impl Default for UiState {
 impl Model {
     pub(crate) fn new() -> Self {
         let controls = Controls::default();
-        let recording = Recording::new(
-            controls.command.clone(),
-            controls.cwd.clone(),
-            "none".into(),
-        );
+        let recording = Recording::new(controls.execution.clone(), "none".into());
         Self {
             recording,
             controls,
@@ -68,11 +64,7 @@ impl Model {
             return;
         }
         self.controls.clear_execution();
-        self.recording = Recording::new(
-            self.controls.command.clone(),
-            self.controls.cwd.clone(),
-            "none".into(),
-        );
+        self.recording = Recording::new(self.controls.execution.clone(), "none".into());
         self.ui.timeline = TimelineState::default();
         self.ui.selected = None;
         self.output.clear();
@@ -86,6 +78,7 @@ impl Model {
         }
         self.controls.load_example();
         self.recording = Recording::demo();
+        self.recording.execution = self.controls.execution.clone();
         self.ui.selected = Some(2);
         self.output.clear();
         self.ui.show_files = false;
@@ -96,25 +89,14 @@ impl Model {
         self.status = "Synthetic example · no command has been executed".into();
     }
 
-    pub(crate) fn load_demo(&mut self) {
-        if self.is_busy() {
-            return;
-        }
-        self.recording = Recording::demo();
-        self.status = "Synthetic demo".into();
-        self.ui.selected = Some(2);
-        self.ui.timeline.fit(self.recording.duration_ns);
-    }
-
     pub(crate) fn open_recording(&mut self, path: &Path) {
         if self.is_busy() {
             return;
         }
         match Recording::load(path) {
             Ok(r) => {
-                self.controls.command = r.command.clone();
-                self.controls.cwd = r.initial_cwd.clone();
-                self.controls.before_commands = r.before_commands.clone();
+                self.controls.execution = r.execution.clone();
+                self.controls.env_var_input.clear();
                 self.controls.before_command_input.clear();
                 self.recording = r;
                 self.controls.file_path = path.display().to_string();
