@@ -7,7 +7,6 @@ pub struct Controls {
     pub execution: ExecutionSettings,
     pub env_var_input: String,
     pub before_command_input: String,
-    pub file_path: String,
 }
 
 impl Default for Controls {
@@ -22,7 +21,6 @@ impl Default for Controls {
             },
             env_var_input: String::new(),
             before_command_input: String::new(),
-            file_path: "build.fall".into(),
         }
     }
 }

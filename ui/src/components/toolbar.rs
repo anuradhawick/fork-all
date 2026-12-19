@@ -1,6 +1,6 @@
 use crate::{desktop, format::format_time, icons, model::Model};
 use eframe::egui::{self, Id};
-use std::path::PathBuf;
+use std::path::Path;
 
 const STATUS_TOOLTIP: &str =
     "Current recording or file operation status. See Output / diagnostics for capture details.";
@@ -41,10 +41,6 @@ const COMMAND_TOOLTIP: &str = concat!(
 const STOP_TOOLTIP: &str = concat!(
     "Stop recording and terminate the original process group. ",
     "Detached descendants may survive.",
-);
-const RECORDING_TOOLTIP: &str = concat!(
-    "Recording path used to initialize the Save and Open file pickers. ",
-    "Recordings use the .fall extension.",
 );
 
 pub fn show(ui: &mut egui::Ui, model: &mut Model) {
@@ -276,17 +272,14 @@ fn show_paths(ui: &mut egui::Ui, model: &mut Model) {
         if icons::button(
             ui,
             !capturing,
-            icons::OPEN,
+            icons::FOLDER_OPEN,
             "Choose directory",
             PICK_DIRECTORY_TOOLTIP,
         )
         .clicked()
         {
-            pick_directory(model);
+            pick_working_directory(model);
         }
-        ui.label("Recording");
-        ui.add(field_edit(&mut model.controls.file_path, 400.))
-            .on_hover_text(RECORDING_TOOLTIP);
         if icons::button(
             ui,
             !capturing && model.recording.is_some(),
@@ -296,12 +289,17 @@ fn show_paths(ui: &mut egui::Ui, model: &mut Model) {
         )
         .clicked()
         {
-            if !model.controls.file_path.ends_with(".fall") {
-                model.controls.file_path.push_str(".fall");
-            }
             save_recording(model);
         }
-        if icons::button(ui, !capturing, icons::OPEN, "Open recording", OPEN_TOOLTIP).clicked() {
+        if icons::button(
+            ui,
+            !capturing,
+            icons::OPEN_FILE,
+            "Open recording",
+            OPEN_TOOLTIP,
+        )
+        .clicked()
+        {
             pick_recording(model);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -358,7 +356,7 @@ fn show_status(ui: &mut egui::Ui, model: &mut Model) {
     });
 }
 
-fn pick_directory(model: &mut Model) {
+fn pick_working_directory(model: &mut Model) {
     if let Some(path) = rfd::FileDialog::new()
         .set_title("Choose working directory")
         .set_directory(&model.controls.execution.cwd)
@@ -369,33 +367,24 @@ fn pick_directory(model: &mut Model) {
 }
 
 fn pick_recording(model: &mut Model) {
-    if let Some(path) = recording_dialog(model)
-        .set_title("Open recording")
-        .pick_file()
-    {
+    // Try to use last path
+    let mut dialog = recording_dialog().set_title("Open recording");
+    if let Some(directory) = &model.preferences.last_recording_directory {
+        dialog = dialog.set_directory(directory);
+    }
+    if let Some(path) = dialog.pick_file() {
+        // Save the path (possibly new)
+        model.preferences.last_recording_directory = path.parent().map(Path::to_path_buf);
         model.open_recording(&path);
     }
 }
 
-fn recording_dialog(model: &Model) -> rfd::FileDialog {
-    let path = std::env::current_dir()
-        .unwrap_or_else(|_| PathBuf::from("."))
-        .join(&model.controls.file_path);
-    let mut dialog = rfd::FileDialog::new().add_filter("Fork All recording", &["fall"]);
-    if let Some(parent) = path.parent() {
-        dialog = dialog.set_directory(parent);
-    }
-    if let Some(name) = path.file_name() {
-        dialog = dialog.set_file_name(name.to_string_lossy());
-    }
-    dialog
+fn recording_dialog() -> rfd::FileDialog {
+    rfd::FileDialog::new().add_filter("Fork All recording", &["fall"])
 }
 
 fn save_recording(model: &mut Model) {
-    let Some(mut path) = recording_dialog(model)
-        .set_title("Save recording")
-        .save_file()
-    else {
+    let Some(mut path) = recording_dialog().set_title("Save recording").save_file() else {
         return;
     };
     if path.extension().is_none() {

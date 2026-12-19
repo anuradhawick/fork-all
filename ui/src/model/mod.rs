@@ -8,11 +8,7 @@ pub(crate) use controls::Controls;
 use preferences::Preferences;
 pub(crate) use timeline::TimelineState;
 
-use fork_all_core::{
-    capture::Capture,
-    model::Recording,
-    preparation::Preparation,
-};
+use fork_all_core::{capture::Capture, model::Recording, preparation::Preparation};
 use std::path::Path;
 
 pub(crate) struct Model {
@@ -98,7 +94,6 @@ impl Model {
                 self.controls.env_var_input.clear();
                 self.controls.before_command_input.clear();
                 self.recording = Some(r);
-                self.controls.file_path = path.display().to_string();
                 self.ui.selected = None;
                 self.ui.timeline.clear_filter();
                 self.output.clear();
@@ -121,7 +116,6 @@ impl Model {
         self.status = if let Some(recording) = self.recording.as_ref() {
             match recording.save(path) {
                 Ok(()) => {
-                    self.controls.file_path = path.display().to_string();
                     format!("Saved {}", path.display())
                 }
                 Err(e) => format!("Save failed: {e}"),

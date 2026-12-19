@@ -79,7 +79,7 @@ pub fn show(
     };
 
     if ids.is_empty() {
-        ui.label("No matching processes. Start a recording or change the filter.");
+        ui.label("No matching processes.");
         return;
     }
 
