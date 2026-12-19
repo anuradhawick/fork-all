@@ -16,6 +16,7 @@ fork-all-core.workspace = true
 eframe.workspace = true
 shell-words.workspace = true
 rfd.workspace = true
+serde.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Unify with eframe's winit to enable native-looking Wayland decorations.

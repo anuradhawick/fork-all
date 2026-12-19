@@ -1,12 +1,13 @@
 //! Application state and operations shared by the views.
 mod controls;
 mod execution;
+mod preferences;
 mod timeline;
 
 pub(crate) use controls::Controls;
+use preferences::Preferences;
 pub(crate) use timeline::TimelineState;
 
-use eframe::egui;
 use fork_all_core::{capture::Capture, model::Recording, preparation::Preparation};
 use std::path::Path;
 
@@ -14,6 +15,7 @@ pub(crate) struct Model {
     pub(crate) recording: Recording,
     pub(crate) controls: Controls,
     pub(crate) ui: UiState,
+    pub(crate) preferences: Preferences,
     pub(crate) status: String,
     pub(crate) output: String,
     capture: Option<Capture>,
@@ -25,7 +27,6 @@ pub(crate) struct UiState {
     pub(crate) timeline: TimelineState,
     pub(crate) show_files: bool,
     pub(crate) show_output: bool,
-    pub(crate) theme: egui::ThemePreference,
 }
 
 impl Default for UiState {
@@ -35,7 +36,6 @@ impl Default for UiState {
             timeline: TimelineState::default(),
             show_files: false,
             show_output: false,
-            theme: egui::ThemePreference::Dark,
         }
     }
 }
@@ -48,6 +48,7 @@ impl Model {
             recording,
             controls,
             ui: UiState::default(),
+            preferences: Preferences::default(),
             status: "Record a command or load an example to begin".into(),
             output: String::new(),
             capture: None,

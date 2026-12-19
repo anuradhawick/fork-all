@@ -48,7 +48,7 @@ const RECORDING_TOOLTIP: &str = concat!(
 );
 
 pub fn show(ui: &mut egui::Ui, model: &mut Model) {
-    show_header(ui, &model.status, &mut model.ui.theme);
+    show_header(ui, &model.status, &mut model.preferences.theme);
     ui.add_space(6.);
 
     show_pre_configs(ui, model);

@@ -82,6 +82,10 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, "preferences", &self.model.preferences);
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.model.poll();
         if self.model.is_busy() {
@@ -112,8 +116,15 @@ pub fn run(app: App) -> eframe::Result<()> {
             ..Default::default()
         },
         Box::new(move |cc| {
+            let mut app = app;
             icons::install(&cc.egui_ctx);
-            cc.egui_ctx.set_theme(egui::ThemePreference::System);
+
+            if let Some(storage) = cc.storage {
+                app.model.preferences =
+                    eframe::get_value(storage, "preferences").unwrap_or_default();
+            }
+            cc.egui_ctx.set_theme(app.model.preferences.theme);
+
             Ok(Box::new(app))
         }),
     )
