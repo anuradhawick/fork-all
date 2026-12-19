@@ -250,7 +250,8 @@ fn show_command(ui: &mut egui::Ui, model: &mut Model) {
         )
         .on_hover_text(COMMAND_TOOLTIP)
         .on_disabled_hover_text(COMMAND_DISABLED_TOOLTIP);
-        let can_record = !capturing && !model.controls.execution.command.is_empty();
+        let can_record =
+            !capturing && !model.controls.execution.command.is_empty() && !model.is_loading();
         ui.add_enabled(
             can_record,
             egui::Checkbox::new(&mut model.controls.execution.capture_files, "File events"),
@@ -322,7 +323,7 @@ fn show_paths(ui: &mut egui::Ui, model: &mut Model) {
         }
         if icons::button(
             ui,
-            !capturing,
+            !capturing && !model.is_loading(),
             icons::OPEN_FILE,
             "Open recording",
             OPEN_TOOLTIP,
@@ -332,13 +333,20 @@ fn show_paths(ui: &mut egui::Ui, model: &mut Model) {
             pick_recording(model);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if icons::button(ui, !capturing, icons::CLEAR_ALL, "Clear", CLEAR_ALL_TOOLTIP).clicked()
+            if icons::button(
+                ui,
+                !capturing && !model.is_loading(),
+                icons::CLEAR_ALL,
+                "Clear",
+                CLEAR_ALL_TOOLTIP,
+            )
+            .clicked()
             {
                 model.clear_all();
             }
             if icons::button(
                 ui,
-                !capturing,
+                !capturing && !model.is_loading(),
                 icons::EXAMPLE,
                 "Load example",
                 LOAD_EXAMPLE_TOOLTIP,

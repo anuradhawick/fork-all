@@ -20,6 +20,7 @@ pub(crate) struct Model {
     pub(crate) output: String,
     capture: Option<Capture>,
     preparation: Option<(Preparation, Vec<String>)>,
+    loading: Option<std::sync::mpsc::Receiver<std::io::Result<Recording>>>,
 }
 
 #[derive(Default)]
@@ -42,6 +43,7 @@ impl Model {
             output: String::new(),
             capture: None,
             preparation: None,
+            loading: None,
         }
     }
 
@@ -84,28 +86,62 @@ impl Model {
         self.status = "Synthetic example · no command has been executed".into();
     }
 
+    pub(crate) fn is_loading(&self) -> bool {
+        self.loading.is_some()
+    }
+
     pub(crate) fn open_recording(&mut self, path: &Path) {
-        if self.is_busy() {
+        if self.is_busy() || self.is_loading() {
             return;
         }
-        match Recording::load(path) {
-            Ok(r) => {
-                self.controls.execution = r.execution.clone();
+
+        let path = path.to_owned();
+        let (tx, rx) = std::sync::mpsc::channel();
+
+        self.status = format!("Loading {}…", path.display());
+        self.loading = Some(rx);
+
+        std::thread::spawn(move || {
+            let result = Recording::load(&path);
+            let _ = tx.send(result);
+        });
+    }
+
+    fn poll_loading(&mut self) {
+        use std::sync::mpsc::TryRecvError;
+
+        let result = match self.loading.as_ref().map(|rx| rx.try_recv()) {
+            None | Some(Err(TryRecvError::Empty)) => return,
+            Some(Ok(result)) => result,
+            Some(Err(TryRecvError::Disconnected)) => {
+                Err(std::io::Error::other("Loading worker disconnected"))
+            }
+        };
+
+        // Clear loading on success, failure, or disconnection.
+        self.loading = None;
+
+        match result {
+            Ok(loaded) => {
+                let duration = loaded.duration_ns;
+
+                self.controls.execution = loaded.execution.clone();
                 self.controls.env_var_input.clear();
                 self.controls.before_command_input.clear();
-                self.recording = Some(r);
+
+                if let Some(old) = self.recording.replace(loaded) {
+                    std::thread::spawn(move || drop(old));
+                }
+
                 self.ui.selected = None;
                 self.ui.timeline.clear_filter();
+                self.ui.timeline.fit(duration);
                 self.output.clear();
-                self.ui.timeline.fit(
-                    self.recording
-                        .as_ref()
-                        .expect("Recording not inited")
-                        .duration_ns,
-                );
-                self.status = format!("Opened {}", path.display());
+                self.status = "Recording loaded".into();
             }
-            Err(e) => self.status = format!("Open failed: {e}"),
+            Err(error) => {
+                self.status = format!("Open failed: {error}");
+            }
         }
     }
 

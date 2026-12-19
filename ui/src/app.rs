@@ -92,8 +92,8 @@ impl eframe::App for App {
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.model.poll();
-        if self.model.is_busy() {
-            ctx.request_repaint_after(Duration::from_millis(33));
+        if self.model.is_busy() || self.model.is_loading() {
+            ctx.request_repaint_after(Duration::from_millis(10));
         }
     }
 

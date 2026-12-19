@@ -88,6 +88,7 @@ impl Model {
     }
 
     pub(crate) fn poll(&mut self) {
+        self.poll_loading();
         self.poll_preparation();
         self.poll_capture();
     }
