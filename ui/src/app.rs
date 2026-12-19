@@ -1,4 +1,8 @@
-use crate::{desktop, icons, inspector, model::Model, timeline, toolbar};
+use crate::{
+    components::{inspector, timeline, toolbar},
+    desktop, icons,
+    model::Model,
+};
 use eframe::egui;
 use std::{path::Path, time::Duration};
 
