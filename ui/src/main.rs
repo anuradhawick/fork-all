@@ -4,6 +4,7 @@ mod desktop;
 mod format;
 mod icons;
 mod inspector;
+mod model;
 mod timeline;
 mod toolbar;
 

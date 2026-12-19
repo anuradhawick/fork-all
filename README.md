@@ -54,7 +54,7 @@ fall capture -o build.fall -- cargo build --release
 fall open build.fall
 ```
 
-Commands inherit the directory you launch `fall` from. In the GUI, you can set the command and working directory before recording. Starting without arguments opens a clearly labeled synthetic demo.
+Commands inherit the directory you launch `fall` from. In the GUI, you can set the command and working directory before recording. Starting without arguments opens an empty timeline. Use **Load example** to populate a synthetic timeline and sample execution settings.
 
 The command field splits shell-style arguments; it does not execute a shell. For pipelines, redirection, or expansion, launch one explicitly:
 
@@ -89,7 +89,7 @@ web/    static GitHub Pages landing page; no build step
 
 The data flows from `StraceBackend` through `Parser` into normalized `Event`s. `Recording` reconstructs tasks and execution history; the UI consumes the same model as headless capture. Process IDs are scoped to a recording so PID reuse does not merge unrelated tasks, and executable changes are stored separately from process lifetimes.
 
-Inside `ui/src/`, `cli.rs` defines the commands with clap derives. `app.rs` owns the recording, capture lifecycle, shared selection, and file actions. `toolbar.rs` renders controls and returns actions; `timeline.rs` owns navigation and filtering; `inspector.rs` renders the selected process. `desktop.rs` handles launcher registration. `main.rs` just starts the CLI. The core's `preparation` module executes the ordered run-before commands and handles cancellation.
+Inside `ui/src/`, `cli.rs` defines the commands with clap derives. `app.rs` lays out panels and integrates with eframe. The `model/` module owns the recording, capture lifecycle, execution controls (including draft inputs), selection, and view state. Views edit form fields directly and call model methods for operations; there is no application action dispatcher. `model/timeline.rs` owns navigation and filtering, while `timeline.rs` paints the timeline. `toolbar.rs` renders controls and opens file pickers; the model loads and saves the chosen paths. `inspector.rs` renders the selected process, `desktop.rs` handles launcher registration, and `main.rs` starts the CLI. The core's `preparation` module executes the ordered run-before commands and handles cancellation.
 
 ```sh
 cargo run                         # Launch the development GUI

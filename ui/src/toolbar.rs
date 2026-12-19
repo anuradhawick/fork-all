@@ -1,6 +1,5 @@
-use crate::{desktop, format::format_time, icons};
+use crate::{desktop, format::format_time, icons, model::Model};
 use eframe::egui::{self, Id};
-use fork_all_core::model::Recording;
 use std::path::PathBuf;
 
 const STATUS_TOOLTIP: &str =
@@ -50,91 +49,16 @@ const RECORDING_TOOLTIP: &str = concat!(
     "Recordings use the .fall extension.",
 );
 
-pub struct Controls {
-    pub command: String,
-    pub env_var_input: String,
-    pub before_command_input: String,
-    pub before_commands: Vec<String>,
-    pub env_vars: Vec<(String, String)>,
-    pub cwd: String,
-    pub file_path: String,
-    pub show_output: bool,
-}
-
-impl Default for Controls {
-    fn default() -> Self {
-        Self {
-            command: String::new(),
-            env_var_input: String::new(),
-            before_command_input: String::new(),
-            before_commands: Vec::new(),
-            env_vars: Vec::new(),
-            cwd: std::env::current_dir()
-                .unwrap_or_else(|_| PathBuf::from("."))
-                .display()
-                .to_string(),
-            file_path: "build.fall".into(),
-            show_output: false,
-        }
-    }
-}
-
-impl Controls {
-    pub fn clear_execution(&mut self) {
-        self.command.clear();
-        self.before_commands.clear();
-        self.env_vars.clear();
-        self.before_command_input.clear();
-        self.env_var_input.clear();
-    }
-
-    pub fn load_example(&mut self) {
-        self.command = "cargo build --release".into();
-        self.before_commands = vec!["pwd".into(), "cargo --version".into()];
-        self.env_vars = vec![
-            ("DEBUG".into(), "1".into()),
-            ("RUST_BACKTRACE".into(), "1".into()),
-        ];
-        self.before_command_input.clear();
-        self.env_var_input.clear();
-    }
-}
-
-pub enum Action {
-    AddBeforeCommand,
-    RemoveBeforeCommand(usize),
-    AddEnvVar,
-    RemoveEnvVar(usize),
-    Record,
-    Stop,
-    Demo,
-    PickDirectory,
-    Save,
-    Open,
-    LoadExample,
-    ClearAll,
-}
-
-pub fn show(
-    ui: &mut egui::Ui,
-    controls: &mut Controls,
-    recording: &Recording,
-    capturing: bool,
-    status: &str,
-    theme: &mut egui::ThemePreference,
-) -> Option<Action> {
-    show_header(ui, status, theme);
+pub fn show(ui: &mut egui::Ui, model: &mut Model) {
+    show_header(ui, &model.status, &mut model.ui.theme);
     ui.add_space(6.);
 
-    let pre_action = show_pre_configs(ui, controls, capturing);
+    show_pre_configs(ui, model);
     ui.separator();
-    let command_action = show_command(ui, controls, capturing);
+    show_command(ui, model);
     ui.separator();
-    let paths_action = show_paths(ui, controls, capturing);
-
-    show_status(ui, controls, recording);
-
-    pre_action.or(command_action).or(paths_action)
+    show_paths(ui, model);
+    show_status(ui, model);
 }
 
 fn show_header(ui: &mut egui::Ui, status: &str, theme: &mut egui::ThemePreference) {
@@ -165,12 +89,12 @@ fn show_header(ui: &mut egui::Ui, status: &str, theme: &mut egui::ThemePreferenc
     );
 }
 
-fn show_pre_configs(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Option<Action> {
+fn show_pre_configs(ui: &mut egui::Ui, model: &mut Model) {
     let painter = ui.painter().clone();
     let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
     ui.columns(2, |columns| {
-        let env_action = show_env_vars(&mut columns[0], controls, capturing);
-        let before_action = show_before_commands(&mut columns[1], controls, capturing);
+        show_env_vars(&mut columns[0], model);
+        show_before_commands(&mut columns[1], model);
         let left = columns[0].min_rect();
         let right = columns[1].min_rect();
         let divider_x = (columns[0].max_rect().right() + columns[1].max_rect().left()) / 2.;
@@ -179,33 +103,40 @@ fn show_pre_configs(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool)
             left.top().min(right.top())..=left.bottom().max(right.bottom()),
             stroke,
         );
-        env_action.or(before_action)
-    })
+    });
 }
 
-fn show_env_vars(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Option<Action> {
-    let mut action = None;
+fn show_env_vars(ui: &mut egui::Ui, model: &mut Model) {
+    let capturing = model.is_busy();
+    let mut add = false;
+    let mut remove = None;
     let width = execution_field_width(ui);
     field_row(ui, |ui| {
         field_label(ui, "Env variables");
-        let input = ui.add_enabled(!capturing, field_edit(&mut controls.env_var_input, width));
+        let input = ui.add_enabled(
+            !capturing,
+            field_edit(&mut model.controls.env_var_input, width),
+        );
         if input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !capturing {
-            action = Some(Action::AddEnvVar);
+            add = true;
         }
         input.on_hover_text(ENV_VAR_TOOLTIP);
         if icons::button(
             ui,
-            !capturing && !controls.env_var_input.trim().is_empty(),
+            !capturing && !model.controls.env_var_input.trim().is_empty(),
             icons::ADD,
             "Add environment variable",
             ADD_ENV_VAR_TOOLTIP,
         )
         .clicked()
         {
-            action = Some(Action::AddEnvVar);
+            add = true;
         }
     });
-    for (index, (key, value)) in controls.env_vars.iter().enumerate() {
+    if add {
+        model.add_env_var();
+    }
+    for (index, (key, value)) in model.controls.env_vars.iter().enumerate() {
         field_row(ui, |ui| {
             field_label(ui, if index == 0 { "Env vars" } else { "" });
             let mut key = key.as_str();
@@ -231,43 +162,46 @@ fn show_env_vars(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) ->
             )
             .clicked()
             {
-                action = Some(Action::RemoveEnvVar(index));
+                remove = Some(index);
             }
         });
     }
-    action
+    if let Some(index) = remove {
+        model.remove_env_var(index);
+    }
 }
 
-fn show_before_commands(
-    ui: &mut egui::Ui,
-    controls: &mut Controls,
-    capturing: bool,
-) -> Option<Action> {
-    let mut action = None;
+fn show_before_commands(ui: &mut egui::Ui, model: &mut Model) {
+    let capturing = model.is_busy();
+    let mut add = false;
+    let mut remove = None;
     let width = execution_field_width(ui);
     field_row(ui, |ui| {
         field_label(ui, "Run before");
         let input = ui.add_enabled(
             !capturing,
-            field_edit(&mut controls.before_command_input, width),
+            field_edit(&mut model.controls.before_command_input, width),
         );
         if input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !capturing {
-            action = Some(Action::AddBeforeCommand);
+            add = true;
         }
         input.on_hover_text(BEFORE_TOOLTIP);
         if icons::button(
             ui,
-            !capturing && !controls.before_command_input.trim().is_empty(),
+            !capturing && !model.controls.before_command_input.trim().is_empty(),
             icons::ADD,
             "Add run-before command",
             ADD_BEFORE_TOOLTIP,
         )
         .clicked()
         {
-            action = Some(Action::AddBeforeCommand);
+            add = true;
         }
     });
-    for (index, command) in controls.before_commands.iter().enumerate() {
+    if add {
+        model.add_before_command();
+    }
+    for (index, command) in model.controls.before_commands.iter().enumerate() {
         field_row(ui, |ui| {
             field_label(ui, if index == 0 { "Run order" } else { "" });
             let mut text = command.as_str();
@@ -281,11 +215,13 @@ fn show_before_commands(
             )
             .clicked()
             {
-                action = Some(Action::RemoveBeforeCommand(index));
+                remove = Some(index);
             }
         });
     }
-    action
+    if let Some(index) = remove {
+        model.remove_before_command(index);
+    }
 }
 
 fn execution_field_width(ui: &egui::Ui) -> f32 {
@@ -294,11 +230,11 @@ fn execution_field_width(ui: &egui::Ui) -> f32 {
         .max(0.)
 }
 
-fn show_command(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Option<Action> {
-    let mut action = None;
+fn show_command(ui: &mut egui::Ui, model: &mut Model) {
+    let capturing = model.is_busy();
     field_row(ui, |ui| {
         field_label(ui, "Command");
-        ui.add_enabled(!capturing, field_edit(&mut controls.command, 400.))
+        ui.add_enabled(!capturing, field_edit(&mut model.controls.command, 400.))
             .on_hover_text(COMMAND_TOOLTIP)
             .on_disabled_hover_text(COMMAND_DISABLED_TOOLTIP);
         if ui
@@ -310,7 +246,7 @@ fn show_command(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> 
             .on_disabled_hover_text(RECORD_DISABLED_TOOLTIP)
             .clicked()
         {
-            action = Some(Action::Record);
+            model.start_recording();
         }
         if ui
             .add_enabled(
@@ -321,7 +257,7 @@ fn show_command(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> 
             .on_disabled_hover_text(STOP_DISABLED_TOOLTIP)
             .clicked()
         {
-            action = Some(Action::Stop);
+            model.stop();
         }
         if ui
             .add_enabled(!capturing, egui::Button::new("Demo"))
@@ -329,17 +265,16 @@ fn show_command(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> 
             .on_disabled_hover_text(DEMO_DISABLED_TOOLTIP)
             .clicked()
         {
-            action = Some(Action::Demo);
+            model.load_demo();
         }
     });
-    action
 }
 
-fn show_paths(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Option<Action> {
-    let mut action = None;
+fn show_paths(ui: &mut egui::Ui, model: &mut Model) {
+    let capturing = model.is_busy();
     field_row(ui, |ui| {
         field_label(ui, "Directory");
-        ui.add_enabled(!capturing, field_edit(&mut controls.cwd, 400.))
+        ui.add_enabled(!capturing, field_edit(&mut model.controls.cwd, 400.))
             .on_hover_text(DIRECTORY_TOOLTIP)
             .on_disabled_hover_text(DIRECTORY_DISABLED_TOOLTIP);
         if icons::button(
@@ -351,24 +286,24 @@ fn show_paths(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Op
         )
         .clicked()
         {
-            action = Some(Action::PickDirectory);
+            pick_directory(model);
         }
         ui.label("Recording");
-        ui.add(field_edit(&mut controls.file_path, 400.))
+        ui.add(field_edit(&mut model.controls.file_path, 400.))
             .on_hover_text(RECORDING_TOOLTIP);
         if icons::button(ui, !capturing, icons::SAVE, "Save recording", SAVE_TOOLTIP).clicked() {
-            if !controls.file_path.ends_with(".fall") {
-                controls.file_path.push_str(".fall");
+            if !model.controls.file_path.ends_with(".fall") {
+                model.controls.file_path.push_str(".fall");
             }
-            action = Some(Action::Save);
+            save_recording(model);
         }
         if icons::button(ui, !capturing, icons::OPEN, "Open recording", OPEN_TOOLTIP).clicked() {
-            action = Some(Action::Open);
+            pick_recording(model);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if icons::button(ui, !capturing, icons::CLEAR_ALL, "Clear", CLEAR_ALL_TOOLTIP).clicked()
             {
-                action = Some(Action::ClearAll);
+                model.clear_all();
             }
             if icons::button(
                 ui,
@@ -379,14 +314,14 @@ fn show_paths(ui: &mut egui::Ui, controls: &mut Controls, capturing: bool) -> Op
             )
             .clicked()
             {
-                action = Some(Action::LoadExample);
+                model.load_example();
             }
         });
     });
-    action
 }
 
-fn show_status(ui: &mut egui::Ui, controls: &mut Controls, recording: &Recording) {
+fn show_status(ui: &mut egui::Ui, model: &mut Model) {
+    let recording = &model.recording;
     ui.separator();
     ui.horizontal(|ui| {
         ui.strong(format_time(recording.duration_ns as f64))
@@ -407,9 +342,55 @@ fn show_status(ui: &mut egui::Ui, controls: &mut Controls, recording: &Recording
         ui.separator();
         ui.weak(format!("Backend: {}", recording.backend))
             .on_hover_text(BACKEND_TOOLTIP);
-        ui.checkbox(&mut controls.show_output, "Output / diagnostics")
+        ui.checkbox(&mut model.ui.show_output, "Output / diagnostics")
             .on_hover_text(OUTPUT_TOOLTIP);
     });
+}
+
+fn pick_directory(model: &mut Model) {
+    if let Some(path) = rfd::FileDialog::new()
+        .set_title("Choose working directory")
+        .set_directory(&model.controls.cwd)
+        .pick_folder()
+    {
+        model.controls.cwd = path.display().to_string();
+    }
+}
+
+fn pick_recording(model: &mut Model) {
+    if let Some(path) = recording_dialog(model)
+        .set_title("Open recording")
+        .pick_file()
+    {
+        model.open_recording(&path);
+    }
+}
+
+fn recording_dialog(model: &Model) -> rfd::FileDialog {
+    let path = std::env::current_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join(&model.controls.file_path);
+    let mut dialog = rfd::FileDialog::new().add_filter("Fork All recording", &["fall"]);
+    if let Some(parent) = path.parent() {
+        dialog = dialog.set_directory(parent);
+    }
+    if let Some(name) = path.file_name() {
+        dialog = dialog.set_file_name(name.to_string_lossy());
+    }
+    dialog
+}
+
+fn save_recording(model: &mut Model) {
+    let Some(mut path) = recording_dialog(model)
+        .set_title("Save recording")
+        .save_file()
+    else {
+        return;
+    };
+    if path.extension().is_none() {
+        path.set_extension("fall");
+    }
+    model.save_recording(&path);
 }
 
 fn theme_button(ui: &mut egui::Ui, theme: &mut egui::ThemePreference) {
@@ -486,7 +467,8 @@ mod layout_tests {
     fn execution_columns_fit() {
         for width in [800., 1280., 1920.] {
             let ctx = egui::Context::default();
-            let mut controls = Controls::default();
+            let mut model = Model::new();
+            model.load_example();
             icons::install(&ctx);
             for _ in 0..2 {
                 ctx.run_ui(
@@ -509,9 +491,9 @@ mod layout_tests {
                                 for (index, column) in columns.iter_mut().enumerate() {
                                     let bounds = column.max_rect();
                                     if index == 0 {
-                                        show_env_vars(column, &mut controls, false);
+                                        show_env_vars(column, &mut model);
                                     } else {
-                                        show_before_commands(column, &mut controls, false);
+                                        show_before_commands(column, &mut model);
                                     }
                                     assert!(
                                         column.min_rect().right() <= bounds.right() + 1.
