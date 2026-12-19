@@ -46,10 +46,9 @@ const STOP_TOOLTIP: &str = concat!(
 pub fn show(ui: &mut egui::Ui, model: &mut Model) {
     show_header(ui, &model.status, &mut model.preferences.theme);
     ui.add_space(6.);
-
-    show_pre_configs(ui, model);
     ui.separator();
     show_command(ui, model);
+    show_pre_configs(ui, model);
     ui.separator();
     show_paths(ui, model);
     show_status(ui, model);
@@ -84,20 +83,36 @@ fn show_header(ui: &mut egui::Ui, status: &str, theme: &mut egui::ThemePreferenc
 }
 
 fn show_pre_configs(ui: &mut egui::Ui, model: &mut Model) {
-    let painter = ui.painter().clone();
-    let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
-    ui.columns(2, |columns| {
-        show_env_vars(&mut columns[0], model);
-        show_before_commands(&mut columns[1], model);
-        let left = columns[0].min_rect();
-        let right = columns[1].min_rect();
-        let divider_x = (columns[0].max_rect().right() + columns[1].max_rect().left()) / 2.;
-        painter.vline(
-            divider_x,
-            left.top().min(right.top())..=left.bottom().max(right.bottom()),
-            stroke,
-        );
-    });
+    egui::CollapsingHeader::new("Environment and run-before commands")
+        .id_salt("execution_options")
+        .default_open(false)
+        .icon(|ui, openness, response| {
+            let size = ui.spacing().icon_width * 0.75;
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(ui.max_rect().left(), response.rect.center().y - size / 2.),
+                egui::Vec2::splat(size),
+            );
+            let rotation = egui::lerp(-std::f32::consts::FRAC_PI_2..=0., openness);
+            let color = ui.style().interact(response).fg_stroke.color;
+            ui.painter()
+                .add(egui::Shape::rotated_triangle(rect, rotation, color));
+        })
+        .show_unindented(ui, |ui| {
+            let painter = ui.painter().clone();
+            let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+            ui.columns(2, |columns| {
+                show_env_vars(&mut columns[0], model);
+                show_before_commands(&mut columns[1], model);
+                let left = columns[0].min_rect();
+                let right = columns[1].min_rect();
+                let divider_x = (columns[0].max_rect().right() + columns[1].max_rect().left()) / 2.;
+                painter.vline(
+                    divider_x,
+                    left.top().min(right.top())..=left.bottom().max(right.bottom()),
+                    stroke,
+                );
+            });
+        });
 }
 
 fn show_env_vars(ui: &mut egui::Ui, model: &mut Model) {
